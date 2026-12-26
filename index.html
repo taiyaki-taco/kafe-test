@@ -32,6 +32,9 @@
   --yellow: #ffd83a;
   --mint: #8fd3b4;
   --ground: #ffd6e6;       /* page color; it changes while a menu section is open (see "Page colors") */
+  --pace: .6s;             /* how long things take to move, in seconds: larger is calmer */
+  --swap: .2s;             /* how long the chopsticks take to let go of one thing before they pick up the next */
+  --glide: cubic-bezier(.45, 0, .15, 1);       /* how things move: a soft start and a soft landing */
   --edge: clamp(16px, 4.2vw, 44px);
   --bar: 56px;             /* height of the top bar */
   --left: env(safe-area-inset-left, 0px);      /* what a camera or Safari's buttons take up beside the page: */
@@ -48,8 +51,12 @@ html {
   scroll-behavior: smooth;
   scroll-padding-top: var(--bar);
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;      /* phones flash a dark box over whatever you tap; the page itself answers */
   transition: background-color .45s ease;
 }
+
+/* The same color once more: now and then, Safari changes the one behind the whole page at once instead of softly */
+body { background: var(--ground); transition: background-color .45s ease; }
 
 a { color: inherit; }
 
@@ -114,7 +121,7 @@ svg { fill: var(--green); }
   clip-path: polygon(0 0, 100% 36%, 100% 64%, 0 100%);
   transform: scaleX(0);
   transform-origin: left;
-  transition: transform .25s ease;
+  transition: transform .4s var(--glide);
 }
 .link::after { transform: none; }
 .bar nav .here::after { transform: none; }     /* script.js marks the section you are in */
@@ -163,26 +170,30 @@ svg { fill: var(--green); }
   justify-self: end;
   align-self: start;
   z-index: 1;
+  display: grid;
   width: calc(var(--H) * 2.5125);
   margin-top: calc(var(--H) * 1.115);
   pointer-events: none;
 }
-.serve svg { display: block; width: 100%; overflow: visible; }
+/* "relative" keeps the three in this order the whole time: back stick, food, front stick */
+.serve svg { position: relative; grid-area: 1 / 1; display: block; width: 100%; overflow: visible; }
 
-.back, .front, .food { transition: transform .26s cubic-bezier(.3, 1.5, .5, 1), scale .26s cubic-bezier(.3, 1.5, .5, 1), opacity .16s ease; }
-.back  { transform-origin: 140px -543px; }      /* they swing from their upper ends */
-.front { transform-origin: 46px -320px; }
+/* The food moves from the point where it is held, the large sticks swing from their upper ends */
+.food { transition: transform .4s var(--glide), scale .4s var(--glide), opacity .3s ease; }
+.serve .food  { transform-origin: 67.66% 59.47%; }
+.serve .back  { transform-origin: 95.52% 0; transition: transform .4s var(--glide); }
+.serve .front { transform-origin: 76.82% 24.42%; transition: transform .4s var(--glide); }
 
 /* When the page opens, the pair closes around the taiyaki */
-.back  { animation: close-back .5s .1s cubic-bezier(.3, 1.5, .5, 1) backwards; }
-.front { animation: close-front .5s .1s cubic-bezier(.3, 1.5, .5, 1) backwards; }
+.serve .back  { animation: close-back .8s .15s var(--glide) backwards; }
+.serve .front { animation: close-front .8s .15s var(--glide) backwards; }
 @keyframes close-back  { from { transform: rotate(-2.5deg); } }
 @keyframes close-front { from { transform: rotate(5deg); } }
 
-/* Let go of one thing, pick up the next */
-.open .back  { transform: rotate(-1.8deg); transition-duration: .12s; }
-.open .front { transform: rotate(3deg); transition-duration: .12s; }
-.open .food  { transform: translateY(34px); opacity: 0; transition-duration: .12s; }
+/* Let go of one thing (script.js adds "open"), then pick up the next */
+.serve.open .back  { transform: rotate(-1.8deg); transition-duration: var(--swap); }
+.serve.open .front { transform: rotate(3deg); transition-duration: var(--swap); }
+.open .food { transform: translateY(4%); opacity: 0; transition-duration: var(--swap); }
 
 /* Another cup size: the drawing grows or shrinks from where it is held */
 .food[data-size="small"]  { scale: .8; }
@@ -192,59 +203,170 @@ svg { fill: var(--green); }
 
 .menu { grid-area: 2 / 1; overflow-anchor: none; }     /* script.js keeps the tapped word in place */
 
-.cat { position: relative; overflow: clip; }
+/* Each section is a sheet in the page's color. When one opens, the sheets below it slide down and uncover its list
+   (script.js, "Opening and closing"); .menu-end is the empty sheet after the last one. */
+.cat, .menu-end { position: relative; background: var(--ground); transition: background-color .45s ease; }
+.cat { isolation: isolate; }                 /* later sheets lie over earlier ones */
+.menu-end { height: 88px; }
 .cat::before {                       /* divider */
   content: "";
   position: absolute;
+  z-index: 2;
   inset: 0 0 auto;
   height: 4px;
   background: var(--green);
   clip-path: polygon(0 0, 100% 38%, 100% 62%, 0 100%);
 }
 
+/* When a section closes, its list stays where it was, on the page's color, until the sheets have slid over it.
+   --was is how tall the title was; script.js sets it. */
+.cat::details-content { background: var(--ground); transition: background-color .45s ease; }
+.closing::details-content { position: absolute; inset: 0 0 auto; padding-top: var(--was); content-visibility: visible; clip-path: inset(0 -20px); }
+.closing .panel { opacity: 0; pointer-events: none; }
+.closing summary { background: none; transition: none; }      /* so the title, now taller than when it came along, doesn't hide rows */
+
+.menu { --title: 214px; }            /* phones: height of an open title, with room for its picture */
+
 summary {
+  position: relative;
+  z-index: 1;
   display: flex;
-  align-items: center;
-  gap: 16px;
+  flex-wrap: wrap;
+  align-content: flex-start;
   padding: 20px 0 18px;
+  background: var(--ground);
+  transition: background-color .45s ease;
   cursor: pointer;
   list-style: none;
+  -webkit-user-select: none;
+  user-select: none;                 /* quick taps don't select the word */
 }
 summary::-webkit-details-marker { display: none; }
+.cat[open] summary { min-height: var(--title); }
 
 h3 {
-  flex: 0 1 auto;
+  flex: 0 0 100%;
   margin: -.07em 0 -.07em -.03em;      /* long names wrap: the extra line height is only for the gap between lines */
+  padding-right: 20cqw;                /* clear of the chopsticks */
   font: 900 clamp(38px, 12cqw, 46px)/1.14 "Toribashi Block";
   font-stretch: 72%;
   text-transform: uppercase;
   color: var(--green);
-  transition: font-stretch .3s cubic-bezier(.2, .8, .3, 1);
+  transform-origin: 0 -28px;           /* it shrinks up behind the top bar, see "Coming along" */
+  transition: font-stretch var(--pace) var(--glide);
 }
 
-.hint { display: none; }
-.cat[open] summary { flex-wrap: wrap; align-content: flex-start; row-gap: 12px; min-height: 208px; }
-.cat[open] h3 { flex-basis: 100%; }
-.cat[open] .hint { display: block; flex-basis: calc(100% - 170px); }
+/* Phones: a few words appear under the title of the open section */
+.hint { flex: 0 0 calc(100% - 170px); height: 0; margin: 12px 0 -12px; visibility: hidden; opacity: 0; }
+.cat[open] .hint { visibility: visible; opacity: 1; }
 
-/* Two small chopsticks: apart when closed, together once the section is open */
-.pinch { flex: none; position: relative; width: 30px; height: 26px; margin-left: auto; }
-.pinch i {
+/* ---------- The chopsticks at each title ----------
+   Closed, they are a small V. On phones, when the section opens, the same two stretch, reach down and hold its picture.
+   "translate" says where the tip of a stick is, "rotate" how it leans, "scale" how thick and how long it is.
+   --u is one unit of the drawing (150 x 212). */
+
+.pair {
+  --u: 1px;
+  --tip: calc(135 * var(--u)), 56px;           /* where the V stands */
   position: absolute;
-  bottom: 0;
-  left: 12px;
-  width: 6px;
-  height: 27px;
-  background: var(--green);
-  clip-path: polygon(0 0, 100% 0, 72% 100%, 28% 100%);
-  transform-origin: 50% 100%;
-  transform: rotate(-27deg);
-  transition: transform .25s ease;
+  top: 0;
+  right: 0;
+  width: calc(150 * var(--u));
+  height: calc(212 * var(--u));
+  transform-origin: 100% calc(-47 * var(--u));      /* it shrinks up behind the top bar, see "Coming along" */
+  pointer-events: none;
 }
-.pinch i + i { transform: rotate(27deg); }
-.cat[open] .pinch { opacity: 0; }        /* on phones the large pair takes over */
-.cat[open] .pinch i { transform: translateX(-4px) rotate(-3deg); }
-.cat[open] .pinch i + i { transform: translateX(4px) rotate(3deg); }
+@media (max-width: 400px) { .pair { --u: .2267vw; } }      /* narrow phones: clear of the long titles */
+
+.pair i {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  width: calc(10 * var(--u));
+  height: calc(112 * var(--u));
+  margin-left: calc(-5 * var(--u));
+  background: var(--green);
+  /* a long taper with a round tip */
+  clip-path: polygon(0 2px, 100% 0, 70% calc(100% - 1.6px), 60% calc(100% - .3px), 40% calc(100% - .3px), 30% calc(100% - 1.6px));
+  transform-origin: 50% 100%;
+  transition: transform var(--pace) var(--glide);
+}
+.pair .front { width: calc(13 * var(--u)); height: calc(110 * var(--u)); margin-left: calc(-6.5 * var(--u)); }
+.pair .back  { transform: translate(var(--tip)) rotate(27deg) scale(.6, .24); }
+.pair .front { transform: translate(var(--tip)) rotate(-27deg) scale(.46, .245); }
+.pair .food {
+  position: relative;      /* always between the two sticks, see .serve svg */
+  display: block;
+  width: 100%;
+  overflow: visible;
+  opacity: 0;
+  transform: translateY(12%) scale(.7);
+  transform-origin: 62.5% 44.1%;
+  transition-duration: .2s;
+}
+
+@media (max-width: 759px) {
+  .cat[open] .back  { transform: translate(calc(100 * var(--u)), calc(109.5 * var(--u))) rotate(11.4deg); }
+  .cat[open] .front { transform: translate(calc(91 * var(--u)), calc(108.5 * var(--u))) rotate(8.4deg); }
+  .cat[open] .food  { transform: none; opacity: 1; transition-duration: .45s; transition-delay: .12s; }
+  /* let go of one thing, pick up the next */
+  .cat[open] .open i { transition-duration: var(--swap); }
+  .cat[open] .open .back  { transform: translate(calc(105 * var(--u)), calc(108 * var(--u))) rotate(9deg); }
+  .cat[open] .open .front { transform: translate(calc(84 * var(--u)), calc(107 * var(--u))) rotate(12deg); }
+  .cat[open] .open .food  { transform: translateY(6%); opacity: 0; transition-duration: var(--swap); transition-delay: 0s; }
+}
+
+/* ---------- Coming along ----------
+   Phones: once you pick something, the title and its picture stay in sight, under the top bar, for as long as what you
+   picked is on the screen. script.js ("Coming along") says how far they go, and sets --small: 0 while the title is in
+   its own place, up to 1 when the list has moved up under it. So everything here follows your finger. */
+
+.menu { --band: 94px; }              /* height of the title when it is small */
+.along summary { position: sticky; top: var(--bar); height: var(--band); min-height: 0 !important; }
+.along .panel { padding-top: calc(var(--title) - var(--band)); }      /* the list stays where it is */
+.along .pair { transform: scale(calc(1 - .475 * var(--small))); will-change: transform; }
+.cat.along .hint { opacity: calc(1 - 4 * var(--small)); }      /* gone before the list gets there */
+.along h3 { transform: scale(calc(1 - (1 - var(--fit, 1)) * var(--small))); }      /* names on two lines */
+
+/* The line under that title. script.js puts it there. It covers the rows above it. On the way back up it rides on top of
+   the list: the picture grows at that same speed, so it stays just above the line and the two never cross. */
+.line { position: absolute; z-index: -1; inset: -16px -4px -4px; background: var(--ground); transition: background-color .45s ease; opacity: 0; }
+.along .line {
+  bottom: 1px;
+  transform: translateY(calc((1 - var(--small)) * (var(--title) - var(--band))));
+  opacity: calc(2 * var(--small) - 1);       /* gone before the words under the title appear */
+  will-change: transform, opacity;
+}
+.line::after {                       /* the same as between the sections */
+  content: "";
+  position: absolute;
+  inset: auto 4px 0;
+  height: 4px;
+  background: var(--green);
+  clip-path: polygon(0 0, 100% 38%, 100% 62%, 0 100%);
+}
+
+/* The same once more, for browsers that can tie it to scrolling by themselves. They keep the picture and the list exactly
+   together, however fast you scroll. In other browsers, script.js follows with --small. */
+@supports (animation-timeline: view()) {
+  .along { view-timeline: --way; view-timeline-inset: var(--bar) 0px; }
+  .along :is(h3, .pair, .hint, .line) {
+    animation: linear both;
+    animation-timeline: --way;
+    animation-range: exit-crossing 0px exit-crossing calc(var(--title) - var(--band));
+  }
+  .cat.along h3 { animation-name: name-shrinks; }
+  .along .pair { animation-name: picture-shrinks; }
+  .along .hint { animation-name: words-go; }
+  .along .line { animation-name: line-rides, line-comes; }
+}
+@keyframes name-shrinks { from { transform: none; } to { transform: scale(var(--fit, 1)); } }
+@keyframes picture-shrinks { from { transform: none; } to { transform: scale(.525); } }
+@keyframes words-go { from { opacity: 1; } 25%, to { opacity: 0; } }
+@keyframes line-rides { from { transform: translateY(calc(var(--title) - var(--band))); } to { transform: none; } }
+@keyframes line-comes { from, 50% { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- Lists ---------- */
 
 .panel { padding: 0 0 36px; }
 .panel p { margin-bottom: 14px; }
@@ -266,7 +388,6 @@ h3 {
 .panel p b { font-weight: 700; }
 
 /* The row in the chopsticks: a line under it that tapers like they do */
-.panel { -webkit-tap-highlight-color: transparent; }
 .panel :is(tbody tr, li, p [data-flavor]) { position: relative; }
 .panel p [data-flavor] { white-space: nowrap; }
 .sizes tbody th::after, .prices li::after, .panel p [data-flavor]::after {
@@ -278,68 +399,9 @@ h3 {
   clip-path: polygon(0 0, 100% 36%, 100% 64%, 0 100%);
   transform: scaleX(0);
   transform-origin: left;
-  transition: transform .3s cubic-bezier(.2, .8, .3, 1);
+  transition: transform .45s var(--glide);
 }
 .prices .on::after, .panel p .on::after, .sizes .on th::after { transform: none; }
-
-/* Phones: the open section brings its own picture, top right */
-.held { display: none; }
-.cat[open] .held {
-  display: block;
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 150px;
-  overflow: visible;
-  pointer-events: none;
-  animation: serve .4s cubic-bezier(.2, .9, .3, 1);
-}
-@media (max-width: 400px) { .cat[open] .held { width: 34vw; } }      /* narrow phones: clear of the long titles */
-@keyframes serve { from { transform: translateY(-60%); } }
-
-/* ---------- Strip ----------
-   Phones: when you tap something and the picture at the section's title is out of sight, a small one comes down
-   from under the top bar. script.js ("Strip") says when. To take it off, delete everything from "strip: start"
-   to "strip: end" in index.html. */
-
-.strip {
-  --size: 76px;                          /* height of the picture */
-  position: absolute;
-  inset: calc(100% - 1px) 0 auto;        /* right under the bar */
-  overflow: hidden;
-  pointer-events: none;
-  -webkit-tap-highlight-color: transparent;
-}
-.strip-in {
-  --from-left: calc((100cqw - var(--W)) / 2 + var(--left));
-  --from-right: calc((100cqw - var(--W)) / 2 + var(--right));
-  position: relative;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 12px;
-  padding: 5px var(--from-right) 10px var(--from-left);
-  background: var(--ground);
-  transform: translateY(-101%);          /* up behind the bar */
-  transition: transform .28s cubic-bezier(.2, .9, .3, 1), background-color .45s ease;
-}
-.strip.down { pointer-events: auto; }
-.strip.down .strip-in { transform: none; }
-.strip b { font: 900 clamp(24px, 7.8cqw, 34px)/1 "Toribashi Block"; font-stretch: 72%; text-transform: uppercase; color: var(--green); }
-.strip svg { flex: none; height: var(--size); aspect-ratio: 480 / 500; overflow: visible; }
-.strip-in::after {                       /* the same line as between the sections */
-  content: "";
-  position: absolute;
-  inset: auto var(--from-right) 0 var(--from-left);
-  height: 4px;
-  background: var(--green);
-  clip-path: polygon(0 0, 100% 38%, 100% 62%, 0 100%);
-}
-
-/* As it lands, the pair closes around the food */
-.strip :is(.back, .front) { animation: none; }
-.strip.down .back { animation: close-back .4s .12s cubic-bezier(.3, 1.5, .5, 1) backwards; }
-.strip.down .front { animation: close-front .4s .12s cubic-bezier(.3, 1.5, .5, 1) backwards; }
 
 /* ---------- Page colors: the page takes on the color of the open section ---------- */
 
@@ -422,7 +484,6 @@ h3 {
   z-index: 1;
   display: grid;
   gap: 40px;
-  margin-top: 88px;
   padding-block: 84px 92px;
   overflow: hidden;
   background: var(--packet, var(--pink));
@@ -508,7 +569,8 @@ h3 {
 .machine:not([data-state="ready"]) .arrow { display: none; }                      /* the arrow is gone once 1 is pressed */
 
 /* Before 1 is pressed: the arrow nudges toward it */
-.arrow { animation: nudge .9s ease-in-out infinite alternate; }
+.arrow { animation: nudge .9s ease-in-out infinite alternate paused; }
+.in-view .arrow { animation-play-state: running; }          /* only while you can see it */
 @keyframes nudge { from { transform: translateX(8px); } to { transform: translateX(-4px); } }
 
 /* Stage 1: water pours from the spout (0% to 40%) */
@@ -600,12 +662,16 @@ h3 {
 .visit:has(.map) .map { order: -1; margin-bottom: 40px; }
 :root:has(:is(#lemonade, #milk, #toppings, #snacks)[open]) .map { --sea: #ffc9de; }      /* on a mint page the water is pink */
 
-/* The chopsticks set the pin down on the cafe while you scroll to it (in browsers that can; others show it set down) */
-@supports (animation-timeline: view()) {
-  .map { view-timeline: --map; }
-  .set-down { animation: set-down linear both; animation-timeline: --map; animation-range: entry 25% entry 85%; }
+/* The chopsticks set the pin down on the cafe as you scroll. The pin is "sticky" inside .way, which is as tall as the pin
+   plus its way down: it stops where you stop, and the browser moves it together with the page. */
+.way {                                 /* 60 and -40: where the drawing of the map starts */
+  position: absolute;
+  left: calc(var(--unit) * (255 + 60));
+  top: calc(var(--unit) * (-245 - 40 - 256));
+  width: calc(var(--unit) * 210);
+  height: calc(var(--unit) * (550 + 256));
 }
-@keyframes set-down { from { transform: translateY(-190px); } to { transform: none; } }
+.map .marker { position: sticky; top: calc(62svh - var(--unit) * 550); width: 100%; }      /* it lands at 62% of the screen's height */
 
 @media (min-width: 760px) {
   .visit:has(.map) { display: block; min-height: calc(var(--W) * .5); padding-top: 110px; }
@@ -667,22 +733,24 @@ footer p + p { margin-top: 4px; opacity: .8; }
   .serve { position: sticky; top: calc(var(--H) * -1.3); margin-top: 0; }
 
   .menu { width: 60%; margin-top: calc(var(--H) * .55); }
-  .strip, .held, .cat[open] .held { display: none; }
+  .menu-end { height: 140px; }
 
-  summary { padding: 24px 0 22px; }
-  h3 { font-size: clamp(38px, 4.6cqw, 84px); font-stretch: 80%; }
-  h3 { flex: none; }
-  .hint { margin-left: auto; font-size: .94rem; text-align: right; text-wrap: balance; }
-  .cat[open] summary { flex-wrap: nowrap; min-height: 0; }
-  .cat[open] h3, .cat[open] .hint { flex-basis: auto; }
-  .cat[open] .pinch { margin-left: 0; }
-  .cat[open] .pinch { opacity: 1; }
+  summary { flex-wrap: nowrap; align-items: center; gap: 16px; padding: 24px 0 22px; }
+  .cat[open] summary { min-height: 0; }
+  h3 { flex: none; margin-right: auto; padding-right: 0; font-size: clamp(38px, 4.6cqw, 84px); font-stretch: 80%; }      /* "auto" puts the rest at the right end */
+  .hint { display: none; }
+
+  /* The small V only closes: the large pair holds the picture */
+  .pair { --tip: 15px, 26px; position: relative; flex: none; width: 30px; height: 26px; }
+  .pair .food { display: none; }
+  .cat[open] .pair .back  { transform: translate(19px, 26px) rotate(3deg) scale(.6, .24); }
+  .cat[open] .pair .front { transform: translate(11px, 26px) rotate(-3deg) scale(.46, .245); }
   summary:focus-visible h3, .cat[open] h3 { font-stretch: 90%; }
 
   .sizes td, .sizes th[scope="col"] { padding-left: clamp(16px, 2.4cqw, 40px); font-size: inherit; }
   .sizes th[scope="col"] { font-size: 14px; }
 
-  .cook { --teeth: 12px; grid-template-columns: calc(var(--W) * .5) 1fr; gap: 7%; align-items: center; margin-top: 140px; padding-block: clamp(84px, 13vh, 120px) clamp(92px, 14vh, 128px); }
+  .cook { --teeth: 12px; grid-template-columns: calc(var(--W) * .5) 1fr; gap: 7%; align-items: center; padding-block: clamp(84px, 13vh, 120px) clamp(92px, 14vh, 128px); }
   .cook-text { --C: calc(var(--W) * .5); }
   .steps b { font-size: clamp(32px, 3cqw, 56px); }
 
@@ -694,8 +762,6 @@ footer p + p { margin-top: 4px; opacity: .8; }
 }
 
 @media (min-width: 900px) {
-  .hint { display: block; }
-  .pinch { margin-left: 0; }
   .facts { grid-template-columns: repeat(4, auto); }
 }
 
@@ -705,24 +771,33 @@ footer p + p { margin-top: 4px; opacity: .8; }
   .steps span { grid-column: 3; margin: 0 0 0 16px; font-size: clamp(17px, 1.25cqw, 24px); }
 }
 
+@media (min-width: 1240px) {
+  /* Now there is room beside every title for its few words */
+  .hint { display: block; flex: 0 1 auto; height: auto; margin: 0; font-size: .94rem; text-align: right; text-wrap: balance; visibility: visible; opacity: 1; }
+}
+@media (min-width: 1240px) and (max-width: 1511px) {
+  #bottled h3 { font-stretch: 80%; }      /* the longest name has no room to grow wider beside its words */
+}
+
 /* ---------- Mouse ----------
    Phones keep :hover on whatever was tapped last, so these are only for a mouse or trackpad. */
 
 @media (hover: hover) {
   .bar nav a:hover::after { transform: none; }
-  summary:hover .pinch i { transform: rotate(-17deg); }
-  summary:hover .pinch i + i { transform: rotate(17deg); }
   .one:hover { background: var(--yellow); color: var(--ink); }
   .link:hover::after { transform: rotate(-1.2deg); }
 }
 
 @media (hover: hover) and (min-width: 760px) {
   summary:hover h3 { font-stretch: 90%; }
+  .cat:not([open]) summary:hover .back  { transform: translate(var(--tip)) rotate(17deg) scale(.6, .24); }
+  .cat:not([open]) summary:hover .front { transform: translate(var(--tip)) rotate(-17deg) scale(.46, .245); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
+  *::details-content { transition: none !important; }      /* a rule of its own: browsers that don't know it skip only this one */
 }
 </style>
 </head>
@@ -745,15 +820,6 @@ footer p + p { margin-top: 4px; opacity: .8; }
         <a href="#cook">How to cook</a>
         <a href="#visit">Visit</a>
       </nav>
-
-      <!-- strip: start -->
-      <div class="strip" aria-hidden="true">
-        <div class="strip-in">
-          <b></b>
-          <svg viewBox="-300 -140 480 500"><use class="back" href="#stick-back"/><use class="food" href="#art-taiyaki"/><use class="front" href="#stick-front"/></svg>
-        </div>
-      </div>
-      <!-- strip: end -->
     </header>
 
     <main>
@@ -774,7 +840,7 @@ footer p + p { margin-top: 4px; opacity: .8; }
           <summary>
             <h3>Coffee</h3>
             <span class="hint">Espresso, lattes, drip, hot chocolate</span>
-            <span class="pinch" aria-hidden="true"><i></i><i></i></span>
+            <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-coffee"/></svg><i class="front"></i></span>
           </summary>
           <div class="panel">
             <table class="sizes">
@@ -805,14 +871,13 @@ footer p + p { margin-top: 4px; opacity: .8; }
               <li data-size="small"><span>Macchiato <small>Traditional</small></span> <b>$4.25</b></li>
             </ul>
           </div>
-          <svg class="held" viewBox="-300 -300 480 680" aria-hidden="true"><use class="back" href="#stick-back"/><use class="food" href="#art-coffee"/><use class="front" href="#stick-front"/></svg>
         </details>
 
         <details class="cat" name="menu" id="matcha" data-art="matcha">
           <summary>
             <h3>Matcha</h3>
             <span class="hint">Iced lattes, hot lattes, affogato</span>
-            <span class="pinch" aria-hidden="true"><i></i><i></i></span>
+            <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-matcha"/></svg><i class="front"></i></span>
           </summary>
           <div class="panel">
             <table class="sizes">
@@ -835,14 +900,13 @@ footer p + p { margin-top: 4px; opacity: .8; }
               <li data-art="affogato" data-flavor="matcha"><span>Matcha Affogato</span> <b>$7.00</b></li>
             </ul>
           </div>
-          <svg class="held" viewBox="-300 -300 480 680" aria-hidden="true"><use class="back" href="#stick-back"/><use class="food" href="#art-matcha"/><use class="front" href="#stick-front"/></svg>
         </details>
 
         <details class="cat" name="menu" id="lemonade" data-art="lemon">
           <summary>
             <h3>Lemonade</h3>
             <span class="hint">Strawberry, blueberry, mango, pineapple</span>
-            <span class="pinch" aria-hidden="true"><i></i><i></i></span>
+            <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-lemon"/></svg><i class="front"></i></span>
           </summary>
           <div class="panel">
             <ul class="prices">
@@ -852,14 +916,13 @@ footer p + p { margin-top: 4px; opacity: .8; }
               <li data-art="iced-lemonade" data-flavor="pineapple"><span>Iced Pineapple Lemonade</span> <b>$8.00</b></li>
             </ul>
           </div>
-          <svg class="held" viewBox="-300 -300 480 680" aria-hidden="true"><use class="back" href="#stick-back"/><use class="food" href="#art-lemon"/><use class="front" href="#stick-front"/></svg>
         </details>
 
         <details class="cat" name="menu" id="tea" data-art="tea">
           <summary>
             <h3>Hot tea</h3>
             <span class="hint">Green, oolong, chai, chamomile</span>
-            <span class="pinch" aria-hidden="true"><i></i><i></i></span>
+            <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-tea"/></svg><i class="front"></i></span>
           </summary>
           <div class="panel">
             <p>Medium 12 oz <b>$4.25</b>. Large 16 oz <b>$4.50</b>. Any kind:</p>
@@ -874,14 +937,13 @@ footer p + p { margin-top: 4px; opacity: .8; }
               <li data-flavor="jasmine"><span>Jasmine Green Tea</span></li>
             </ul>
           </div>
-          <svg class="held" viewBox="-300 -300 480 680" aria-hidden="true"><use class="back" href="#stick-back"/><use class="food" href="#art-tea"/><use class="front" href="#stick-front"/></svg>
         </details>
 
         <details class="cat" name="menu" id="milk" data-art="milk">
           <summary>
             <h3>Milk</h3>
             <span class="hint">Strawberry, blueberry, mango, pumpkin</span>
-            <span class="pinch" aria-hidden="true"><i></i><i></i></span>
+            <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-milk"/></svg><i class="front"></i></span>
           </summary>
           <div class="panel">
             <table class="sizes">
@@ -903,14 +965,13 @@ footer p + p { margin-top: 4px; opacity: .8; }
               <li data-flavor="milk"><span>Iced Milk</span> <b>$3.50</b></li>
             </ul>
           </div>
-          <svg class="held" viewBox="-300 -300 480 680" aria-hidden="true"><use class="back" href="#stick-back"/><use class="food" href="#art-milk"/><use class="front" href="#stick-front"/></svg>
         </details>
 
         <details class="cat" name="menu" id="icecream" data-art="icecream">
           <summary>
             <h3>Ice cream</h3>
             <span class="hint">Eight flavors, one scoop or two</span>
-            <span class="pinch" aria-hidden="true"><i></i><i></i></span>
+            <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-icecream"/></svg><i class="front"></i></span>
           </summary>
           <div class="panel">
             <p>Single scoop <b>$5.75</b>. Double scoop <b>$8.75</b>.</p>
@@ -925,14 +986,13 @@ footer p + p { margin-top: 4px; opacity: .8; }
               <li data-flavor="mint-chip"><span>Mint Chip</span></li>
             </ul>
           </div>
-          <svg class="held" viewBox="-300 -300 480 680" aria-hidden="true"><use class="back" href="#stick-back"/><use class="food" href="#art-icecream"/><use class="front" href="#stick-front"/></svg>
         </details>
 
         <details class="cat" name="menu" id="ramen" data-art="ramen">
           <summary>
             <h3>Ramen</h3>
             <span class="hint">Eighteen kinds, cooked by you</span>
-            <span class="pinch" aria-hidden="true"><i></i><i></i></span>
+            <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-ramen"/></svg><i class="front"></i></span>
           </summary>
           <div class="panel">
             <ul class="prices">
@@ -956,14 +1016,13 @@ footer p + p { margin-top: 4px; opacity: .8; }
               <li data-flavor="mild"><span>Soon Vegan Ramen <small>Mild Spicy</small></span> <b>$6.50</b></li>
             </ul>
           </div>
-          <svg class="held" viewBox="-300 -300 480 680" aria-hidden="true"><use class="back" href="#stick-back"/><use class="food" href="#art-ramen"/><use class="front" href="#stick-front"/></svg>
         </details>
 
         <details class="cat" name="menu" id="toppings" data-art="egg">
           <summary>
             <h3>Toppings</h3>
             <span class="hint">Egg, corn, kimchi and gyoza for your ramen</span>
-            <span class="pinch" aria-hidden="true"><i></i><i></i></span>
+            <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-egg"/></svg><i class="front"></i></span>
           </summary>
           <div class="panel">
             <ul class="prices">
@@ -982,14 +1041,13 @@ footer p + p { margin-top: 4px; opacity: .8; }
               <li data-art="mayo"><span>Mayo</span> <b>$0.75</b></li>
             </ul>
           </div>
-          <svg class="held" viewBox="-300 -300 480 680" aria-hidden="true"><use class="back" href="#stick-back"/><use class="food" href="#art-egg"/><use class="front" href="#stick-front"/></svg>
         </details>
 
         <details class="cat" name="menu" id="taiyaki" data-art="taiyaki">
           <summary>
             <h3>Taiyaki</h3>
             <span class="hint">Fish-shaped cakes, five flavors</span>
-            <span class="pinch" aria-hidden="true"><i></i><i></i></span>
+            <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-taiyaki"/></svg><i class="front"></i></span>
           </summary>
           <div class="panel">
             <p><span data-art="taiyaki-bite" data-flavor="red-bean">Red bean</span>, <span data-art="taiyaki-bite" data-flavor="oreo">Oreo</span>, <span data-art="taiyaki-bite" data-flavor="chocolate">Nutella</span>, <span data-art="taiyaki-bite" data-flavor="custard">custard</span> or <span data-art="taiyaki-bite" data-flavor="plain">plain</span>.</p>
@@ -1000,14 +1058,13 @@ footer p + p { margin-top: 4px; opacity: .8; }
               <li><span>5 pieces</span> <b>$13.00</b></li>
             </ul>
           </div>
-          <svg class="held" viewBox="-300 -300 480 680" aria-hidden="true"><use class="back" href="#stick-back"/><use class="food" href="#art-taiyaki"/><use class="front" href="#stick-front"/></svg>
         </details>
 
         <details class="cat" name="menu" id="bottled" data-art="ramune">
           <summary>
             <h3>Bottled drinks</h3>
             <span class="hint">Ramune, Calpico, sodas, juice</span>
-            <span class="pinch" aria-hidden="true"><i></i><i></i></span>
+            <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-ramune"/></svg><i class="front"></i></span>
           </summary>
           <div class="panel">
             <ul class="prices">
@@ -1029,14 +1086,13 @@ footer p + p { margin-top: 4px; opacity: .8; }
               <li data-art="bottle" data-flavor="dragonfruit"><span>Vitamin Water Zero <small>Dragonfruit</small></span> <b>$3.90</b></li>
             </ul>
           </div>
-          <svg class="held" viewBox="-300 -300 480 680" aria-hidden="true"><use class="back" href="#stick-back"/><use class="food" href="#art-ramune"/><use class="front" href="#stick-front"/></svg>
         </details>
 
         <details class="cat" name="menu" id="snacks" data-art="roll">
           <summary>
             <h3>Snacks</h3>
             <span class="hint">Rolls, cookies, crackers</span>
-            <span class="pinch" aria-hidden="true"><i></i><i></i></span>
+            <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-roll"/></svg><i class="front"></i></span>
           </summary>
           <div class="panel">
             <ul class="prices">
@@ -1054,18 +1110,17 @@ footer p + p { margin-top: 4px; opacity: .8; }
               <li data-art="choco-pie"><span>Choco Pie</span> <b>$2.00</b></li>
             </ul>
           </div>
-          <svg class="held" viewBox="-300 -300 480 680" aria-hidden="true"><use class="back" href="#stick-back"/><use class="food" href="#art-roll"/><use class="front" href="#stick-front"/></svg>
         </details>
         </section>
 
         <div class="serve" aria-hidden="true">
-          <svg viewBox="-340 -543 502.5 913">
-            <use class="back" href="#stick-back"/>
-            <use class="food" href="#art-taiyaki"/>
-            <use class="front" href="#stick-front"/>
-          </svg>
+          <svg class="back" viewBox="-340 -543 502.5 913"><use href="#stick-back"/></svg>
+          <svg class="food" viewBox="-340 -543 502.5 913"><use href="#art-taiyaki"/></svg>
+          <svg class="front" viewBox="-340 -543 502.5 913"><use href="#stick-front"/></svg>
         </div>
       </div>
+
+      <div class="menu-end"></div>
 
       <!-- How to cook ramen here, in the banner's words. The bowl arrives dry.
            Pressing 1 pours the water and runs a quick version of the real timer. -->
@@ -1551,19 +1606,23 @@ footer p + p { margin-top: 4px; opacity: .8; }
               <path fill="#FFD0E2" d="M100.9 745.5L142.6 764.9L132.8 772.9L91.2 753.5Z"/>
               <path fill="#FFFFFF" d="M81.4 787.1L123.1 806.6L132.8 772.9L91.2 753.5Z"/>
             </g>
-            <g class="set-down">
-              <g transform="translate(356.4 98.2)scale(0.62)">
-                <path fill="#05633B" d="M116.7 -538.6Q117.5 -543 122 -543H158Q162.5 -543 161.5 -538.6L28.4 45.3A6.5 6.5 0 0 1 15.6 42.7Z"/>
-                <g>
-                  <path fill="#FF5C97" d="M-44 -12C22 -12 68 36 68 98C68 176 -4 234 -35 300Q-44 318 -53 300C-84 234 -156 176 -156 98C-156 36 -110 -12 -44 -12Z"/>
-                  <path fill="#D9407A" d="M0 -4C42 12 68 50 68 98C68 176 -4 234 -35 300Q-44 318 -53 300C-4 224 84 120 0 -4Z"/>
-                </g>
-                <path fill="#FFFFFF" d="M-90 98A46 46 0 1 1 2 98A46 46 0 1 1 -90 98Z"/>
-                <path fill="#0A2C1F" d="M-142.5 112.5C-144.5 92.8 -140.1 73.8 -132.6 57.2C-125.1 40.8 -112.3 27.8 -96.9 18.5A1.8 1.8 0 0 1 -95.1 21.5C-109.7 30.3 -119.9 44.2 -126.9 59.8C-133.9 75.2 -135.5 93.2 -133.5 111.5A4.5 4.5 0 0 1 -142.5 112.5Z"/>
-                <path fill="#05633B" d="M23 -315.5Q23.5 -320 28 -320H64Q68.5 -320 67.7 -315.6L-0.6 40.9A6.5 6.5 0 0 1 -13.4 39.1Z"/>
-              </g>
-            </g>
           </svg>
+          <div class="way">
+            <svg class="marker" viewBox="255 -245 210 550" aria-hidden="true">
+              <g>
+                <g transform="translate(356.4 98.2)scale(0.62)">
+                  <path fill="#05633B" d="M116.7 -538.6Q117.5 -543 122 -543H158Q162.5 -543 161.5 -538.6L28.4 45.3A6.5 6.5 0 0 1 15.6 42.7Z"/>
+                  <g>
+                    <path fill="#FF5C97" d="M-44 -12C22 -12 68 36 68 98C68 176 -4 234 -35 300Q-44 318 -53 300C-84 234 -156 176 -156 98C-156 36 -110 -12 -44 -12Z"/>
+                    <path fill="#D9407A" d="M0 -4C42 12 68 50 68 98C68 176 -4 234 -35 300Q-44 318 -53 300C-4 224 84 120 0 -4Z"/>
+                  </g>
+                  <path fill="#FFFFFF" d="M-90 98A46 46 0 1 1 2 98A46 46 0 1 1 -90 98Z"/>
+                  <path fill="#0A2C1F" d="M-142.5 112.5C-144.5 92.8 -140.1 73.8 -132.6 57.2C-125.1 40.8 -112.3 27.8 -96.9 18.5A1.8 1.8 0 0 1 -95.1 21.5C-109.7 30.3 -119.9 44.2 -126.9 59.8C-133.9 75.2 -135.5 93.2 -133.5 111.5A4.5 4.5 0 0 1 -142.5 112.5Z"/>
+                  <path fill="#05633B" d="M23 -315.5Q23.5 -320 28 -320H64Q68.5 -320 67.7 -315.6L-0.6 40.9A6.5 6.5 0 0 1 -13.4 39.1Z"/>
+                </g>
+              </g>
+            </svg>
+          </div>
           <figcaption>Near the end of the wharf, on your left</figcaption>
         </figure>
         <!-- map: end -->
@@ -1623,57 +1682,105 @@ footer p + p { margin-top: 4px; opacity: .8; }
     <!-- drawings: end -->
   </svg>
 <script>
-// Small behaviors: the chopsticks pick up whatever you point at, the ramen timer runs, and the top bar shows where you are.
+// Small behaviors: the menu opens and closes softly, the chopsticks pick up whatever you point at, the ramen timer runs,
+// and the top bar shows where you are.
 // The page still works without this file: menu sections open, close and change color with HTML and CSS alone.
+
+const serve = document.querySelector(".serve");      // the large chopsticks
+const bar = document.querySelector(".bar");
+const sections = [...document.querySelectorAll(".cat")];
+const wide = matchMedia("(min-width: 760px)");      // same width as in styles.css
+
+const openSection = () => sections.find((section) => section.open);
+const titleOf = (section) => section.querySelector("summary");
+const listOf = (section) => section.querySelector(".panel");
+const topOf = (element) => element.getBoundingClientRect().top;
+const underBar = () => bar.getBoundingClientRect().bottom;
+
+// Phones: is the picture at a section's title in sight, or has it gone up behind the top bar?
+const inSight = (section) => section.querySelector(".pair").getBoundingClientRect().bottom > underBar() + 10;
+
+// ---------- Motion ----------
+// The browser puts things in their new place at once. Then we let them glide there from where they were. Only
+// "transform" changes along the way: the graphics chip does that by itself, so it stays smooth on slow phones too.
+// How fast and how soft is set at the top of styles.css: --pace, --glide and --swap.
+
+const settings = getComputedStyle(document.documentElement);
+const seconds = (name) => parseFloat(settings.getPropertyValue(name));
+const PACE = seconds("--pace") * 1000;
+const SWAP = seconds("--swap") * 1000;
+const GLIDE = settings.getPropertyValue("--glide");
+const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const moving = new Map();      // every element on its way, and its movement
+
+function animate(element, from, to = {}, duration = PACE) {
+  stop(element);
+  const movement = element.animate([from, to], { duration: lessMotion.matches ? 0 : duration, easing: GLIDE });
+  moving.set(element, movement);
+}
+const move = (element, distance) => animate(element, { transform: `translateY(${distance}px)` });      // from this far away
+const grow = (element, size) => animate(element, { scale: size });                                     // from this size
+
+function stop(element) {
+  moving.get(element)?.cancel();
+  moving.delete(element);
+}
+
+// Notes how the title of a section looks now: how large its name and picture are, and how visible the words under it.
+// Call the answer after a change, and they go on from there.
+function lookOf(section) {
+  const [name, pair, words] = ["h3", ".pair", ".hint"].map((part) => section.querySelector(part));
+  const widthOf = (part) => part.getBoundingClientRect().width;
+  const before = [name, pair].map(widthOf);
+  const { opacity } = getComputedStyle(words);
+  return () => {
+    [name, pair, words].forEach(stop);
+    [name, pair].forEach((part, i) => {
+      const size = before[i] / widthOf(part);
+      if (Math.abs(size - 1) > .001) grow(part, size);
+    });
+    animate(words, { opacity, visibility: "visible" }, {}, SWAP);      // quickly, before the line gets there
+  };
+}
 
 // ---------- Chopsticks ----------
 // They hold whatever you point at in the menu: a section, a row, or a price (its row and its cup size).
 // Every section, row and column heading in index.html can say what it wants in data-art (which drawing),
 // data-flavor (its color, see "Flavors" in styles.css) and data-size.
 
-const serve = document.querySelector(".serve");
-const sections = [...document.querySelectorAll(".cat")];
 const NOTHING = { art: "taiyaki" };      // held while the menu is closed
-const wide = matchMedia("(min-width: 760px)");      // same width as in styles.css
-
 let holding = NOTHING.art;     // the drawing between the chopsticks
 let wanted = NOTHING;          // what they should hold next
 let marked;                    // the menu row they are holding
 let swapTimer;
 
-const openSection = () => sections.find((section) => section.open);
-const strip = document.querySelector(".strip");      // phones only, see "Strip" below
-
-// The pairs at work: the large one on wide screens, on phones the small one in the open section and the one in the strip.
+// The pair at work: the large one on wide screens, on phones the one at the open section's title.
 // On phones the large one keeps its taiyaki, because a tall cup would cover the introduction.
-function pairs() {
-  const small = openSection()?.querySelector(".held");
-  const following = strip?.matches(".down") && strip.querySelector("svg");
-  return [wide.matches && serve, small, following].filter(Boolean);
-}
+const pairAtWork = () => wide.matches ? serve : openSection()?.querySelector(".pair");
 
 function hold(pair, item) {
   const food = pair.querySelector(".food");
-  food.setAttribute("href", `#art-${item.art}`);
+  food.firstElementChild.setAttribute("href", `#art-${item.art}`);
   food.dataset.flavor = item.flavor ?? "";
   food.dataset.size = item.size ?? "";
   pair.classList.remove("open");
 }
 
 function show() {
+  clearTimeout(swapTimer);
   holding = wanted.art;
   if (!wide.matches) hold(serve, NOTHING);
-  pairs().forEach((pair) => hold(pair, wanted));
+  if (pairAtWork()) hold(pairAtWork(), wanted);
 }
 
-function pickUp(item) {
+function pickUp(item, hidden = false) {
   wanted = item;
   clearTimeout(swapTimer);
-  if (item.art === holding) {
-    show();                                    // same drawing: only its color and size change
+  if (item.art === holding || hidden) {
+    show();                                    // same drawing: only its color and size change. Out of sight: just swap it
   } else {
-    pairs().forEach((pair) => pair.classList.add("open"));     // let go
-    swapTimer = setTimeout(show, 130);                         // and pick up the next thing
+    pairAtWork()?.classList.add("open");       // let go
+    swapTimer = setTimeout(show, SWAP);        // and pick up the next thing
   }
 }
 
@@ -1697,8 +1804,8 @@ function point(event) {
   const spot = itemAt(event.target);
   if (!spot) return;
   mark(spot.row);
-  pickUp(spot.item);
-  if (event.type === "click") bringStrip(spot.row);
+  pickUp(spot.item, !wide.matches && !inSight(spot.row.closest(".cat")));
+  if (event.type === "click") comeAlong(spot.row);
 }
 
 // Back from a section title: hold the marked row again, or else the open section's own drawing
@@ -1707,68 +1814,192 @@ function rest() {
   else pickUp(openSection()?.dataset ?? NOTHING);
 }
 
+// ---------- Opening and closing ----------
+// A section opens at once, and the sheets below it glide from where they were to their new place, which uncovers the
+// list. Closing is the same in reverse: the list stays (see "closing" in styles.css) until the sheets lie over it.
+// A title that came along gets its full size back meanwhile, and the next section comes to lie on its line.
+// A tap halfway through starts from wherever everything is at that moment.
+
+const sheets = [...sections, ...document.querySelectorAll(".serve, .menu-end, .cook, .visit, footer")];
+let latest;      // the latest movement: when it ends, everything is in its new place
+
+// How much of the page can be in sight. On an iPhone that is more than the window, because the page goes on under
+// Safari's own buttons. On a computer the window counts, which can show more when the browser is zoomed out.
+const viewHeight = () => Math.max(screen.height, window.innerHeight);
+
+function placeOf(sheet) {
+  const top = topOf(titleOf(sheet) ?? sheet);      // a title that came along is not at the top of its section
+  return { top, onScreen: top < viewHeight() && sheet.getBoundingClientRect().bottom > 0 };
+}
+
+// Where a section's rows are, seen from its title
+const rowsOf = (section) => topOf(listOf(section).firstElementChild) - topOf(titleOf(section));
+
+// How much of a section's list you can see now, from 0 to 1
+function visibilityOf(section) {
+  const inPage = section.open || section.classList.contains("closing");
+  return inPage ? getComputedStyle(listOf(section)).opacity : 0;
+}
+
+function toggle(section) {
+  // This section opens or closes. If another one is open, that one closes now.
+  const other = sections.find((each) => each.open && each !== section);
+  const changing = other ? [section, other] : [section];
+  const title = titleOf(section);
+
+  // How everything is right now
+  const farthest = viewHeight();
+  const titleBefore = topOf(title);
+  const before = sheets.map(placeOf);
+  const visibility = changing.map(visibilityOf);
+  const rows = changing.map(rowsOf);
+  const looks = changing.map(lookOf);
+  const cutOff = along && topOf(along) < underBar() ? along : null;      // its upper line is behind the top bar
+  const lineOn = lineFromHere();
+  [...sheets, ...changing.map(listOf), ...changing.map(titleOf)].forEach(stop);
+
+  // The change
+  stayBehind();
+  changing.forEach((each) => each.style.setProperty("--was", `${titleOf(each).offsetHeight}px`));
+  section.open = !section.open;
+  if (other) other.open = false;
+  changing.forEach((each) => each.classList.toggle("closing", !each.open));
+
+  // The section that closed can sit higher up and pull the page with it. So put the tapped title back where it was.
+  window.scrollBy({ top: topOf(title) - titleBefore, behavior: "instant" });
+
+  // From here on, everything glides
+  sheets.forEach((sheet, i) => {
+    const after = placeOf(sheet);
+    let distance = before[i].top - after.top;
+    if (Math.abs(distance) < 1 || !(before[i].onScreen || after.onScreen)) return;
+    if (!before[i].onScreen) distance = Math.max(-farthest, Math.min(farthest, distance));      // from far away: start nearby
+    move(sheet, distance);
+  });
+  changing.forEach((each, i) => {
+    // The list had moved up under a title that came along. A closing list stays like that, an opening one comes down.
+    const away = `translateY(${visibility[i] > 0 ? rows[i] - rowsOf(each) : 0}px)`;
+    animate(listOf(each), { opacity: visibility[i], transform: away }, each.open ? {} : { transform: away });
+  });
+  looks.forEach((goOn) => goOn());
+  lineOn();
+  cutOff?.animate([{ opacity: 0 }, {}], { duration: lessMotion.matches ? 0 : PACE, easing: GLIDE, pseudoElement: "::before" });
+
+  if (latest) latest.onfinish = null;
+  latest = moving.get(listOf(section));
+  latest.onfinish = () => sections.forEach((each) => {
+    each.classList.remove("closing");
+    each.style.removeProperty("--was");
+  });
+}
+
 sections.forEach((section) => {
-  const summary = section.querySelector("summary");
-  const panel = section.querySelector(".panel");
+  const title = titleOf(section);
+  const list = listOf(section);
 
-  summary.addEventListener("pointerenter", (event) => {
-    if (event.pointerType === "mouse") pickUp(section.dataset);
-  });
-  summary.addEventListener("focus", () => pickUp(section.dataset));
-  summary.addEventListener("pointerleave", rest);
-  summary.addEventListener("blur", rest);
-
-  panel.addEventListener("pointerover", (event) => {
-    if (event.pointerType === "mouse") point(event);
-  });
-  panel.addEventListener("click", point);      // a tap
-
-  // Opening one section closes the last one, which can sit higher up and pull the page with it.
-  // Open it here instead of leaving it to the browser, then put the tapped word back where it was.
-  summary.addEventListener("click", (event) => {
-    event.preventDefault();
-    const before = summary.getBoundingClientRect().top;
-    section.open = !section.open;
-    const moved = summary.getBoundingClientRect().top - before;
-    if (moved !== 0) window.scrollBy({ top: moved, behavior: "instant" });
+  title.addEventListener("click", (event) => {
+    event.preventDefault();      // open it here, instead of leaving it to the browser
+    toggle(section);
     mark(null);
-    rest();
-    liftStrip();
+    wanted = section.open ? section.dataset : NOTHING;
+    if (wide.matches) pickUp(wanted);
+    else show();                 // the pair at this title is still a V, so there is nothing to let go of
   });
+
+  // Wide screens: the large pair shows what is in a section before you open it
+  const preview = () => { if (wide.matches) pickUp(section.dataset); };
+  const back = () => { if (wide.matches) rest(); };
+  title.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse") preview(); });
+  title.addEventListener("focus", preview);
+  title.addEventListener("pointerleave", back);
+  title.addEventListener("blur", back);
+
+  list.addEventListener("pointerover", (event) => { if (event.pointerType === "mouse") point(event); });
+  list.addEventListener("click", point);      // a tap
 });
 
-// ---------- Strip ----------
-// Phones: when you tap something and the picture at the section's title is out of sight, a small one comes down
-// from the top bar. It goes back up when you scroll on, tap it, or open another section.
+// ---------- Coming along ----------
+// Phones: once you pick something, the title of its section stays under the top bar with the picture, until what you
+// picked reaches it and pushes it away. The browser does this by itself ("sticky"), so it keeps up with your finger.
+// We only say how far the title can go, and how small it is. What it looks like is in styles.css ("Coming along").
 
-const SCROLL_ON = 120;      // how far you scroll before it goes back up, in pixels
-let tapSpots = [];          // where the page was at the last tap, and where it moved to for the strip
+let along = null;      // the section whose title comes along
+let room = 0;          // how far the list moves up under it until the title is small, in pixels
+const line = document.createElement("i");      // the line under that title
+line.className = "line";
 
-function bringStrip(row) {
-  if (!strip || wide.matches) return;
-  const place = strip.getBoundingClientRect();      // where it is when it is down
-  const picture = openSection().querySelector(".held").getBoundingClientRect();
-  const pinch = picture.top + picture.height * .44;      // where the chopsticks hold the food
-  if (pinch > place.top) return liftStrip();      // the picture at the title is in sight
+function comeAlong(row) {
+  if (wide.matches) return;
+  const section = row.closest(".cat");
+  const title = titleOf(section);
+  const seen = inSight(section);
+  const titleBefore = topOf(title);
+  const goOn = lookOf(section);
+  const lineOn = lineFromHere();
+  const lineHere = line.parentElement === title && getComputedStyle(line).opacity > 0;
+  stayBehind();
 
-  if (!strip.matches(".down")) hold(strip.querySelector("svg"), wanted);
-  strip.querySelector("b").textContent = openSection().querySelector("h3").textContent;
-  strip.classList.add("down");
+  // The section's box ends at the row, and so does the title's way. The margin keeps everything below in its place.
+  const height = section.offsetHeight;
+  const way = topOf(row) - topOf(section);
+  section.style.height = `${way}px`;
+  section.style.marginBottom = `${height - way}px`;
+  section.classList.add("along");
+  along = section;
+  room = parseFloat(getComputedStyle(listOf(section)).paddingTop);
+  const name = title.querySelector("h3");
+  title.style.setProperty("--fit", Math.min(1, 70 / name.offsetHeight));      // a name on two lines has to get smaller
+  shrink();
 
-  // It must not cover what you tapped: move the page down by as much as it would
-  const covered = Math.max(0, place.bottom + 6 - row.getBoundingClientRect().top);
-  tapSpots = [window.scrollY, window.scrollY - covered];
+  // It glides there from where it was. If that is far up, it starts right behind the top bar.
+  stop(title);
+  const distance = titleBefore - topOf(title);
+  move(title, seen ? distance : Math.max(distance, -title.offsetHeight));
+  if (seen) goOn();
+  if (lineHere) lineOn();
+  else {
+    title.append(line);
+    if (seen) animate(line, { opacity: 0, translate: `0 ${-distance}px` });      // it lies on the list, which stays still
+  }
+
+  // It must not cover what you picked: move the page down by as much as it would
+  const covered = underBar() + title.offsetHeight + 6 - topOf(row);
   if (covered > 0) window.scrollBy({ top: -covered });
 }
 
-function liftStrip() {
-  strip?.classList.remove("down");
+// The title in its own place: 0. The list moved up under it: 1.
+function shrink() {
+  const small = Math.max(0, Math.min(1, (underBar() - topOf(along)) / room));
+  titleOf(along).style.setProperty("--small", small);
 }
 
-window.addEventListener("scroll", () => {
-  if (tapSpots.every((spot) => Math.abs(window.scrollY - spot) > SCROLL_ON)) liftStrip();
-});
-strip?.addEventListener("click", liftStrip);
+function stayBehind() {
+  if (!along) return;
+  titleOf(along).removeAttribute("style");
+  along.removeAttribute("style");
+  along.classList.remove("along");
+  along = null;
+}
+
+// Notes where the line is now. Call the answer after a change, and it glides on to the lower edge of the title. In a
+// section that closes, it stays to be seen until the next section lies on it.
+function lineFromHere() {
+  const title = line.parentElement;
+  if (!title) return () => {};
+  const down = () => line.getBoundingClientRect().bottom - topOf(title);
+  const before = down();
+  const { opacity } = getComputedStyle(line);
+  return () => {
+    stop(line);
+    if (opacity === "0") return;
+    const closed = title.closest("[open]") === null;
+    animate(line, { opacity, translate: `0 ${before - down()}px` }, closed ? { opacity } : {});
+  };
+}
+
+// Newer browsers shrink the title by themselves, see "Coming along" in styles.css. For the others we follow the scrolling.
+const shrinksByItself = () => CSS.supports("animation-timeline: view()") && !lessMotion.matches;
+window.addEventListener("scroll", () => { if (along && !shrinksByItself()) shrink(); }, { passive: true });
 
 // ---------- Ramen timer ----------
 // The clock runs here. What moves in the bowl is in styles.css, one labeled block per stage ("Ramen animation").
@@ -1832,7 +2063,9 @@ function pressOne(event) {
 
 machine.style.setProperty("--demo", `${DEMO}ms`);
 showTime(START);
-machine.querySelector(".one").addEventListener("click", pressOne);
+const one = machine.querySelector(".one");
+one.addEventListener("click", pressOne);
+new IntersectionObserver(([{ isIntersecting }]) => machine.classList.toggle("in-view", isIntersecting)).observe(one);
 
 // ---------- Top bar: a line under the section you are in ----------
 
@@ -1869,7 +2102,7 @@ remember(document.getElementById(location.hash.slice(1)));
 
 // A phone turned sideways, or a folding phone opened: the layout changes, so stay in the section you were reading.
 wide.addEventListener("change", () => {
-  liftStrip();
+  stayBehind();
   show();
   if (goal) return;      // a jump is on its way: "resize" above takes it there
   const here = document.querySelector(".bar nav .here");      // the top bar marks the section you are in
