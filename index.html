@@ -33,6 +33,7 @@
   --open-1: #ffa6ca;
   --open-2: #8fd3b4;
   --open-3: #ffe06a;
+  --highlight: #ffffff73;              /* behind the item you point at in the menu: white, 45% of it */
 
   /* The ramen packet. It is a little darker than --open-1, so its edge still shows on a page in that color. */
   --packet: #ff90bd;
@@ -503,9 +504,9 @@ summary::-webkit-details-marker { display: none; }
   z-index: -1;
 }
 .pair::before, .pair::after {
-  inset: 0 -4px -6px auto;
-  width: calc(var(--W) + 8px);
-  background: linear-gradient(var(--paper) calc(100% - 17px), transparent);
+  inset: 0 -10px -2px auto;          /* as wide as the highlight behind an item */
+  width: calc(var(--W) + 20px);
+  background: linear-gradient(var(--paper) calc(100% - 13px), transparent);
 }
 .cat h3::before, .cat h3::after {
   inset: 0 auto -9px 0;
@@ -525,9 +526,10 @@ summary::-webkit-details-marker { display: none; }
 .panel { padding: 0 0 36px; }
 .panel p { margin-bottom: 14px; }
 .panel p b { font-weight: 700; }
+.panel p [data-flavor] { display: inline-block; line-height: 2; white-space: nowrap; }      /* easy to tap */
 
-/* Every item has the same room. There is a little more below its words than above them, for the line (see "Lines"). */
-.sizes tbody :is(th, td), .prices li { padding-block: 8px 10px; }
+/* Every item has the same room */
+.sizes tbody :is(th, td), .prices li { padding-block: 9px; }
 
 /* Prices by cup size */
 .sizes, .prices { width: 100%; padding: 0; font-variant-numeric: tabular-nums; }
@@ -546,28 +548,34 @@ summary::-webkit-details-marker { display: none; }
 
 .sizes small, .prices small { font-size: 14px; opacity: .78; }
 
-/* ---------- Lines ----------
-   What the chopsticks hold has a line under it that tapers like they do. It is much closer to its own words than to the
-   ones below, so it is always clear what it belongs to. */
+/* ---------- The item you point at ----------
+   A highlight fades in behind it (its color is --highlight in colors.css). Some items share a picture, so the picture alone
+   can't say which one it is. */
 
-.panel :is(tbody th, li, p [data-flavor]) { position: relative; }
-.panel p [data-flavor] { display: inline-block; line-height: 2; white-space: nowrap; }
+.panel { isolation: isolate; }       /* the highlight lies behind the words of the list, but on top of the page's color */
+.sizes tbody th, .prices li, .panel p [data-flavor] { position: relative; }
 .sizes tbody th::after, .prices li::after, .panel p [data-flavor]::after {
   content: "";
   position: absolute;
-  inset: auto 0 7px;
-  height: 3px;
-  background: var(--letters);
-  clip-path: var(--taper);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform .45s var(--glide);
+  z-index: -1;
+  inset: 1px -10px;
+  border-radius: 10px;
+  background: var(--highlight);
+  opacity: 0;
+  transition: opacity .3s;
 }
-/* In a table, it starts in the first cell and runs on under the prices. It can't go by the row: Safari before version 27
-   ignores "position" there, and drew the line at the end of the whole section. */
-.sizes tbody th::after { right: auto; width: var(--list); }
-.panel p [data-flavor]::after { bottom: 3px; }
-.sizes .on th::after, .prices .on::after, .panel p .on::after { transform: none; }
+/* In a table, it hangs on the first cell and is as wide as the whole row. It can't hang on the row itself: Safari before
+   version 27 ignores "position" there, and would draw it over the whole section. */
+.sizes tbody th::after { right: auto; width: calc(var(--list) + 20px); }
+.panel p [data-flavor]::after { inset: 2px -3px; border-radius: 7px; }
+
+/* With a mouse, it goes when the mouse goes. After a tap it stays, behind the item that menu.js marks with "on". */
+@media (hover: hover) {
+  .sizes tbody tr:hover th::after, .prices li:hover::after, .panel p [data-flavor]:hover::after { opacity: 1; }
+}
+@media (hover: none) {
+  .sizes tbody .on th::after, .prices .on::after, .panel p .on::after { opacity: 1; }
+}
 
 /* ---------- Wide screens ---------- */
 
@@ -1203,6 +1211,7 @@ summary::-webkit-details-marker { display: none; }
   --machine-shade: #d9eafb; --machine-back: #a9d5ff; --machine-back-shade: #82afd9; --led: #ff5a66; --ring: #ffd83a;
   --mark: #cf1532; --mark-shade: #9a0c23; --sea: #a9d5ff; --sea-2: #ffffff;
   --wharf-1: #f5faff; --wharf-2: #dcecfb; --wharf-3: #bcd9f7; --wharf-4: #86b6ea;
+  --highlight: #ffffffd9;
 }
 
 /* 13. Red and gray */
@@ -1680,7 +1689,7 @@ function showStrip() {
             <span class="hint">Fish-shaped cakes with a sweet filling</span>
           </span></summary>
           <div class="panel">
-            <p><span data-art="taiyaki-bite" data-flavor="red-bean">Red bean</span>, <span data-art="taiyaki-bite" data-flavor="oreo">Oreo</span>, <span data-art="taiyaki-bite" data-flavor="chocolate">Nutella</span>, <span data-art="taiyaki-bite" data-flavor="custard">custard</span> or <span data-art="taiyaki-bite" data-flavor="plain">plain</span>.</p>
+            <p><span data-art="taiyaki-bite" data-flavor="red-bean">Red bean,</span> <span data-art="taiyaki-bite" data-flavor="oreo">Oreo,</span> <span data-art="taiyaki-bite" data-flavor="chocolate">Nutella,</span> <span data-art="taiyaki-bite" data-flavor="custard">custard</span> or <span data-art="taiyaki-bite" data-flavor="plain">plain.</span></p>
             <ul class="prices">
               <li><span>2 pieces</span> <b>$6.00</b></li>
               <li><span>3 pieces</span> <b>$8.75</b></li>
@@ -2562,7 +2571,8 @@ function itemAt(target) {
   return { section, row, item: { ...section.dataset, ...row.dataset, ...column?.dataset } };
 }
 
-// The row that a pair holds has a line under it. The large pair takes care of the whole menu, a small one of its section.
+// The row that a pair holds is marked with "on", so that the pair can come back to it. After a tap, it also has a highlight
+// ("The item you point at" in styles/menu.css). The large pair takes care of the whole menu, a small one of its section.
 const markIn = (area) => area.querySelector(".on");
 
 function mark(row) {
@@ -2777,7 +2787,7 @@ function comeAlong(section, row) {
   parts.forEach((part, i) => glide(part, lowerBy(seen ? before[i] - topOf(part) : -BAND - lower)));
 
   // It must not cover what you picked: move the page down by as much as it would
-  const covered = underBar() + BAND + 6 - (topOf(row) - lower);
+  const covered = underBar() + BAND - (topOf(row) - lower);
   if (covered > 0) window.scrollBy({ top: -covered });
 }
 
@@ -2790,7 +2800,7 @@ function stayBehind(section) {
 wide.addEventListener("change", () => {
   sections.forEach(stayBehind);
   if (wide.matches) {
-    opened.slice(0, -1).forEach((section) => markIn(section)?.classList.remove("on"));      // one pair, one line
+    opened.slice(0, -1).forEach((section) => markIn(section)?.classList.remove("on"));      // one pair, one marked row
     hold(serve, largeItem());
   } else {
     opened.forEach(makeRoom);
