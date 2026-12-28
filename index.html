@@ -89,11 +89,14 @@ html {
   background: var(--ground);
   color: var(--ink);
   font: 500 clamp(17px, .95vw, 20px)/1.45 var(--text);
-  scroll-behavior: smooth;
   scroll-padding-top: var(--bar);
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;      /* phones flash a dark box over whatever you tap; the page itself answers */
 }
+
+/* The page glides to the part you tapped in the top bar (page.js). It must not do that all the time: after a refresh, Chrome
+   would glide back to your place too, from the very top. */
+@media (prefers-reduced-motion: no-preference) { .jumping { scroll-behavior: smooth; } }
 
 a { color: inherit; }
 svg { fill: var(--letters); }
@@ -141,9 +144,10 @@ svg { fill: var(--letters); }
    chip does that by itself, so the color stays soft while the phone is busy with something else. menu.js adds "recolor" at
    the tap and "fade" when everything starts to move. */
 
-body { position: relative; isolation: isolate; background: var(--ground); }
+body { position: relative; isolation: isolate; }
+body::before { content: ""; position: absolute; z-index: -2; inset: 0; background: var(--ground); }
 
-.recolor :where(body, .bar, .cat, .menu-end, .cat[open] summary)::after {
+.recolor :where(body, .bar, .cat, .menu-end, .cat[open] summary, .along .paper)::after {
   content: "";
   position: absolute;
   z-index: -1;
@@ -151,9 +155,10 @@ body { position: relative; isolation: isolate; background: var(--ground); }
   background: var(--old);
   will-change: opacity;
 }
-.fade :where(body, .bar, .cat, .menu-end, .cat[open] summary)::after { opacity: 0; transition: opacity var(--recolor); }
+.fade :where(body, .bar, .cat, .menu-end, .cat[open] summary, .along .paper)::after { opacity: 0; transition: opacity var(--recolor); }
 
-/* The page behind all that. You only see it beyond the ends of the page, and on older iPhones behind the clock. */
+/* The page behind all that. You see it beyond the ends of the page and, on older iPhones, behind the clock, and Safari on a
+   Mac colors its toolbar with it. (That is why the body has no background of its own: Safari would take that one.) */
 html.recolor { background: var(--old); }
 html.fade { background: var(--ground); transition: background-color var(--recolor); }
 
@@ -283,27 +288,25 @@ footer p + p { margin-top: 4px; opacity: .8; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
   *::details-content { transition: none !important; }      /* a rule of its own: browsers that don't know it skip only this one */
 }
 
-/* ---------- iPhones and iPads ----------
-   When something sticks to the edge of the screen, Safari lays strips behind the clock and behind its own buttons. They
-   take over the color of what sticks, but later than the page changes, and they can get stuck in the color of a section
-   you left long ago. So, wherever something sticks (here, in menu.css and in visit.css),
+/* ---------- What sticks, in Safari ----------
+   When something sticks to the edge of the window, Safari lays strips behind its toolbar (Mac), or behind the clock and its
+   own buttons (iPhone, iPad). They take over the color of what sticks, but later than the page changes, and they can get
+   stuck in the color of a section you left long ago. So, wherever something sticks (here, in menu.css and in visit.css),
    - what sticks is hidden, and only its parts are shown. Safari skips what is hidden, so there are no strips. (Each part
      needs a "position" of its own, or Safari takes it for the box around it.)
    - what sticks moves in a layer of its own ("transform"). Otherwise Safari cuts it off at the clock and at its buttons.
-   The bar's background goes on up behind the clock. */
+   The bar's background goes on up behind the toolbar or the clock. Other browsers don't need all this, but it doesn't
+   bother them, and this way they can test it. */
 
-@supports (-webkit-touch-callout: none) {
-  .rail { transform: translateZ(0); }
-  .bar { visibility: hidden; z-index: 0; }
-  .bar > * { visibility: visible; position: relative; }
-  .bar::before { content: ""; background: var(--ground); }
-  .bar::before, .bar::after { visibility: visible; position: absolute; z-index: -1; inset: -120px 0 0; }
-}
+.rail { transform: translateZ(0); }
+.bar { visibility: hidden; z-index: 0; }
+.bar > * { visibility: visible; position: relative; }
+.bar::before { content: ""; background: var(--ground); }
+.bar::before, .bar::after { visibility: visible; position: absolute; z-index: -1; inset: -120px 0 0; }
 </style>
 <style>
 /* The menu: sections that open and close, the chopsticks that hold the food, and the lists.
@@ -389,6 +392,7 @@ summary::-webkit-details-marker { display: none; }
 /* ---------- Titles ---------- */
 
 .track { display: block; padding-bottom: 18px; }      /* everything in a title */
+.holder { display: contents; }       /* the box around a name. It only matters while the title stays in sight, see "Coming along" */
 
 .cat h3 {
   position: relative;
@@ -492,34 +496,31 @@ summary::-webkit-details-marker { display: none; }
   height: var(--way);                /* menu.js sets --way, --over and --rest */
   padding-bottom: var(--rest);       /* the name stops this much earlier: it leaves together with the picture */
 }
-.along h3 { position: sticky; top: calc(var(--bar) - var(--over)); }      /* --over: of a name on two lines, only the last one stays */
+.along .holder {
+  display: flow-root;                /* counts the margins of the name, so it leaves at the same moment as the picture */
+  position: sticky;
+  z-index: 2;
+  top: calc(var(--bar) - var(--over));      /* --over: of a name on two lines, only the last one stays */
+}
 .along .pair { position: sticky; top: calc(var(--bar) + var(--band) - var(--title)); margin-bottom: calc(-1 * var(--rest)); }
 
-/* Two sheets cover what goes up under the title. Their lower edges are soft: the rows fade out right below the picture,
-   and the few words right below the name. When the title stays behind, they fade away in the color the page had before. */
-.pair::before, .cat h3::before, .recolor .along .pair::after, .recolor .along h3::after {
-  --paper: var(--old);
-  content: "";
+/* Two sheets of paper cover what goes up under the title: one lies behind the picture, one behind the name (menu.js puts
+   them there). Their lower edges are soft, so the rows fade out right below the picture, and the few words right below the
+   name. They change color like the page (page.css). When the title stays behind, they fade away in the color from before. */
+.paper {
+  --soft-edge: linear-gradient(#000 calc(100% - 13px), transparent);
   position: absolute;
   z-index: -1;
+  background: var(--old);
+  -webkit-mask-image: var(--soft-edge);
+  mask-image: var(--soft-edge);
+  opacity: 0;
+  transition: opacity var(--swap);
 }
-.pair::before, .pair::after {
-  inset: 0 -10px -2px auto;          /* as wide as the highlight behind an item */
-  width: calc(var(--W) + 20px);
-  background: linear-gradient(var(--paper) calc(100% - 13px), transparent);
-}
-.cat h3::before, .cat h3::after {
-  inset: 0 auto -9px 0;
-  width: calc(100% - 150 * var(--u) - 16px);      /* as wide as the words, so it leaves the picture alone */
-  background: linear-gradient(var(--paper) calc(100% - 13px), transparent);
-}
-.pair::before, .cat h3::before { opacity: 0; transition: opacity var(--swap); }
-.along .pair::before { --paper: var(--ground); opacity: 1; transition: opacity var(--pace) var(--glide); }
-.along h3::before { --paper: var(--ground); opacity: 1; transition: none; }
-
-/* Another section is used, and the page changes its color: so do the two sheets, in the same way as the page (page.css) */
-.recolor .along .pair::after, .recolor .along h3::after { will-change: opacity; }
-.fade .along .pair::after, .fade .along h3::after { opacity: 0; transition: opacity var(--recolor); }
+.pair .paper { inset: 0 -10px -2px auto; width: calc(var(--W) + 20px); }      /* as wide as the highlight behind an item */
+h3 .paper { inset: 0 auto -9px 0; width: calc(100% - 150 * var(--u) - 16px); }      /* as wide as the words, so it leaves the picture alone */
+.along .paper { background: var(--ground); opacity: 1; transition: opacity var(--pace) var(--glide); }
+.along h3 .paper { transition: none; }
 
 /* ---------- Lists ---------- */
 
@@ -593,7 +594,7 @@ summary::-webkit-details-marker { display: none; }
 
   /* The small V only closes: the large pair holds the picture */
   .pair { --u: 1px; order: 1; flex: none; width: 30px; height: 26px; margin: 0; }
-  .pair .food, .pair::before, .pair::after { display: none; }
+  .pair .food, .paper { display: none; }
   .pair i      { --x: 15px; --y: 26px; }
   .pair .back  { --thick: .6;  --long: .24; }
   .pair .front { --thick: .46; --long: .245; }
@@ -618,14 +619,11 @@ summary::-webkit-details-marker { display: none; }
   #bottled h3 { font-stretch: 78%; }      /* the longest name has no room to grow wider beside its words */
 }
 
-/* ---------- iPhones and iPads: see the end of page.css ---------- */
+/* ---------- What sticks, in Safari: see the end of page.css ----------
+   A name has a box around it that sticks, so the name itself is never hidden. Screen readers would lose it. */
 
-@supports (-webkit-touch-callout: none) {
-  .along .track { visibility: hidden; transform: translateZ(0); }
-  .along :is(h3 span, .hint, .pair > *) { visibility: visible; }
-  .along :is(h3, .pair)::before, .along :is(h3, .pair)::after { visibility: visible; }
-  .along h3 span { position: relative; }
-}
+.along .track { visibility: hidden; transform: translateZ(0); }
+.along :is(h3, .hint, .pair > *) { visibility: visible; }
 </style>
 <style>
 /* Colors that change with the menu. */
@@ -1049,13 +1047,11 @@ summary::-webkit-details-marker { display: none; }
   .facts { grid-template-columns: repeat(2, auto); justify-content: start; gap: 24px clamp(24px, 3 * var(--pw), 48px); }
 }
 
-/* ---------- iPhones and iPads: see the end of page.css ---------- */
+/* ---------- What sticks, in Safari: see the end of page.css ---------- */
 
-@supports (-webkit-touch-callout: none) {
-  .marker { visibility: hidden; }
-  .marker svg { visibility: visible; }
-  .way { transform: translateZ(0); }
-}
+.marker { visibility: hidden; }
+.marker svg { visibility: visible; }
+.way { transform: translateZ(0); }
 </style>
 <style>
 /* Color schemes to choose from. They are only for trying out: open the page with ?colors at the end of its address, and
@@ -1450,16 +1446,16 @@ function showStrip() {
   <div class="page">
     <!-- The bar stays at the top while you scroll: it slides along a rail as long as the page.
          The name goes back to the start of the page. -->
-    <div class="rail">
-      <header class="bar">
+    <header class="rail">
+      <div class="bar">
         <a class="name" href="#top">Kafe Toribashi</a>
         <nav aria-label="Main">
           <a href="#menu">Menu</a>
           <a href="#cook">How to cook</a>
           <a href="#visit">Visit</a>
         </nav>
-      </header>
-    </div>
+      </div>
+    </header>
 
     <main>
       <!-- The wordmark and the menu share one pair of chopsticks: they are the two I's in ToriBashi,
@@ -1478,7 +1474,7 @@ function showStrip() {
         <details class="cat" id="coffee" data-art="coffee">
           <summary><span class="track">
             <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-coffee"/></svg><i class="front"></i></span>
-            <h3><span>Coffee</span></h3>
+            <span class="holder"><h3>Coffee</h3></span>
             <span class="hint">From simple drip to lavender lattes</span>
           </span></summary>
           <div class="panel">
@@ -1515,7 +1511,7 @@ function showStrip() {
         <details class="cat" id="matcha" data-art="matcha">
           <summary><span class="track">
             <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-matcha"/></svg><i class="front"></i></span>
-            <h3><span>Matcha</span></h3>
+            <span class="holder"><h3>Matcha</h3></span>
             <span class="hint">Try it poured over ice cream</span>
           </span></summary>
           <div class="panel">
@@ -1544,7 +1540,7 @@ function showStrip() {
         <details class="cat" id="lemonade" data-art="lemon">
           <summary><span class="track">
             <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-lemon"/></svg><i class="front"></i></span>
-            <h3><span>Lemonade</span></h3>
+            <span class="holder"><h3>Lemonade</h3></span>
             <span class="hint">Fruity and always iced</span>
           </span></summary>
           <div class="panel">
@@ -1560,7 +1556,7 @@ function showStrip() {
         <details class="cat" id="tea" data-art="tea">
           <summary><span class="track">
             <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-tea"/></svg><i class="front"></i></span>
-            <h3><span>Hot tea</span></h3>
+            <span class="holder"><h3>Hot tea</h3></span>
             <span class="hint">Warm your hands on a foggy day</span>
           </span></summary>
           <div class="panel">
@@ -1581,7 +1577,7 @@ function showStrip() {
         <details class="cat" id="milk" data-art="milk">
           <summary><span class="track">
             <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-milk"/></svg><i class="front"></i></span>
-            <h3><span>Milk</span></h3>
+            <span class="holder"><h3>Milk</h3></span>
             <span class="hint">Four flavors besides plain</span>
           </span></summary>
           <div class="panel">
@@ -1609,7 +1605,7 @@ function showStrip() {
         <details class="cat" id="icecream" data-art="icecream">
           <summary><span class="track">
             <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-icecream"/></svg><i class="front"></i></span>
-            <h3><span>Ice cream</span></h3>
+            <span class="holder"><h3>Ice cream</h3></span>
             <span class="hint">Take a scoop for a walk on the wharf</span>
           </span></summary>
           <div class="panel">
@@ -1630,7 +1626,7 @@ function showStrip() {
         <details class="cat" id="ramen" data-art="ramen">
           <summary><span class="track">
             <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-ramen"/></svg><i class="front"></i></span>
-            <h3><span>Ramen</span></h3>
+            <span class="holder"><h3>Ramen</h3></span>
             <span class="hint">18 kinds of instant noodles you cook yourself</span>
           </span></summary>
           <div class="panel">
@@ -1660,7 +1656,7 @@ function showStrip() {
         <details class="cat" id="toppings" data-art="egg">
           <summary><span class="track">
             <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-egg"/></svg><i class="front"></i></span>
-            <h3><span>Toppings</span></h3>
+            <span class="holder"><h3>Toppings</h3></span>
             <span class="hint">Extras to build your own bowl</span>
           </span></summary>
           <div class="panel">
@@ -1685,16 +1681,16 @@ function showStrip() {
         <details class="cat" id="taiyaki" data-art="taiyaki">
           <summary><span class="track">
             <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-taiyaki"/></svg><i class="front"></i></span>
-            <h3><span>Taiyaki</span></h3>
+            <span class="holder"><h3>Taiyaki</h3></span>
             <span class="hint">Fish-shaped cakes with a sweet filling</span>
           </span></summary>
           <div class="panel">
             <p><span data-art="taiyaki-bite" data-flavor="red-bean">Red bean,</span> <span data-art="taiyaki-bite" data-flavor="oreo">Oreo,</span> <span data-art="taiyaki-bite" data-flavor="chocolate">Nutella,</span> <span data-art="taiyaki-bite" data-flavor="custard">custard</span> or <span data-art="taiyaki-bite" data-flavor="plain">plain.</span></p>
             <ul class="prices">
-              <li><span>2 pieces</span> <b>$6.00</b></li>
-              <li><span>3 pieces</span> <b>$8.75</b></li>
-              <li><span>4 pieces</span> <b>$11.00</b></li>
-              <li><span>5 pieces</span> <b>$13.00</b></li>
+              <li data-art="taiyaki-2"><span>2 pieces</span> <b>$6.00</b></li>
+              <li data-art="taiyaki-3"><span>3 pieces</span> <b>$8.75</b></li>
+              <li data-art="taiyaki-4"><span>4 pieces</span> <b>$11.00</b></li>
+              <li data-art="taiyaki-5"><span>5 pieces</span> <b>$13.00</b></li>
             </ul>
           </div>
         </details>
@@ -1702,7 +1698,7 @@ function showStrip() {
         <details class="cat" id="bottled" data-art="ramune">
           <summary><span class="track">
             <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-ramune"/></svg><i class="front"></i></span>
-            <h3><span>Bottled drinks</span></h3>
+            <span class="holder"><h3>Bottled drinks</h3></span>
             <span class="hint">Ramune is the one with the marble</span>
           </span></summary>
           <div class="panel">
@@ -1730,7 +1726,7 @@ function showStrip() {
         <details class="cat" id="snacks" data-art="roll">
           <summary><span class="track">
             <span class="pair" aria-hidden="true"><i class="back"></i><svg class="food" viewBox="-300 -300 480 680"><use href="#art-roll"/></svg><i class="front"></i></span>
-            <h3><span>Snacks</span></h3>
+            <span class="holder"><h3>Snacks</h3></span>
             <span class="hint">Little treats to go with your drink</span>
           </span></summary>
           <div class="panel">
@@ -2342,6 +2338,10 @@ function showStrip() {
   <svg width="0" height="0" aria-hidden="true" class="defs">
     <!-- drawings: start -->
     <symbol id="art-taiyaki" overflow="visible"><g transform="rotate(-6)scale(.63)translate(-446 -196)"><path fill="#FFA21F" d="M24 217C36 193 56 170 82 148C112 122 150 104 194 97C206 72 230 58 262 56C322 52 376 82 412 130C422 143 432 157 441 173C464 140 502 98 552 58C560 51 570 56 569 66C566 114 576 152 602 190C632 228 666 254 698 272C707 277 707 288 697 292C636 318 560 336 494 344C488 374 466 398 434 416C416 425 400 424 382 416C360 409 342 408 318 408C232 406 146 372 90 314C70 294 54 274 43 256L32 249C22 244 19 235 24 229L66 226L25 221C22 220 23 218 24 217Z"/><path fill="#E57C0B" d="M43 256C54 274 70 294 90 314C146 372 232 406 318 408C342 408 360 409 382 416C400 424 416 425 434 416C466 398 488 374 494 344C560 336 636 318 697 292C704 289 706 283 702 277C632 300 552 312 480 312C462 348 424 372 366 374C236 374 122 338 43 256Z"/><g><path fill="var(--ink,#0A2C1F)" d="M211.2 114.2C230.9 141.1 240.3 174.7 240.9 210.2C241.4 245.1 230 281.8 208.6 317.5A3 3 0 0 1 203.4 314.5C224 280.1 231.6 243.9 231.1 210.3C230.7 177.3 219.1 146.9 200.8 121.8A6.5 6.5 0 0 1 211.2 114.2ZM268.7 140.6C286.4 149.5 295.4 163.9 297.9 178.3C300.3 192.3 293.7 206.9 279.7 219.8A2.5 2.5 0 0 1 276.3 216.2C288.3 205.1 291.7 191.7 289.6 179.7C287.6 168.1 277.7 158.5 263.3 151.4A6 6 0 0 1 268.7 140.6ZM280.7 226.6C298.4 235.5 307.4 250.4 309.9 265.3C312.4 279.8 305.7 294.9 291.7 307.8A2.5 2.5 0 0 1 288.3 304.2C300.3 293.1 303.7 279.2 301.6 266.7C299.6 254.6 289.7 244.5 275.3 237.4A6 6 0 0 1 280.7 226.6ZM334.8 154.7C351.5 163.6 360 177.5 362.2 191.3C364.4 204.8 357.7 218.9 343.7 231.8A2.5 2.5 0 0 1 340.3 228.2C352.3 217.1 355.6 204.2 353.8 192.7C352 181.5 342.6 172.4 329.2 165.3A6 6 0 0 1 334.8 154.7ZM344.7 238.6C362.4 247.5 371.4 261.9 373.9 276.3C376.3 290.3 369.7 304.9 355.7 317.8A2.5 2.5 0 0 1 352.3 314.2C364.3 303.1 367.7 289.7 365.6 277.7C363.6 266.1 353.7 256.5 339.3 249.4A6 6 0 0 1 344.7 238.6ZM234.9 102.1C238.1 93.4 243.9 87.4 249.3 81.7C254.6 76.2 261.8 73.3 269.2 70.2A2 2 0 0 1 270.8 73.8C264.1 76.7 259.4 81.8 254.7 86.8C250.1 91.7 247.9 98.5 245.1 105.9A5.5 5.5 0 0 1 234.9 102.1ZM285.2 103.3C289.5 95.7 295.8 91 301.4 86.4C307 81.9 314 80.2 321.5 78.1A2 2 0 0 1 322.5 81.9C315.9 83.8 311.1 88.1 306.1 92.1C301.2 96.1 298.5 102.2 294.8 108.7A5.5 5.5 0 0 1 285.2 103.3ZM333.8 117.2C338.2 110.7 343.6 107 348.5 103.5C353.3 100 359.2 99.1 365.7 98A2 2 0 0 1 366.3 102C360.8 102.9 356.7 106 352.5 109C348.3 112 345.9 117.2 342.2 122.8A5 5 0 0 1 333.8 117.2ZM464.6 223.4C474.7 202.2 487.4 183.8 499.5 166.1C511.6 148.5 526.1 133.4 540.2 118.3A2.5 2.5 0 0 1 543.8 121.7C529.9 136.6 518.4 153.5 506.5 170.9C494.6 188.2 485.3 207.8 475.4 228.6A6 6 0 0 1 464.6 223.4ZM482.2 251.4C500.5 236.1 518.4 226.5 534.7 218.3C551 210.2 567.2 206.6 583.5 203.5A2.5 2.5 0 0 1 584.5 208.5C568.7 211.4 554 217.8 538.3 225.7C522.6 233.5 507.5 245.9 489.8 260.6A6 6 0 0 1 482.2 251.4ZM482.4 284.2C507.7 277.1 533.3 274.3 558.5 271.5C583.7 268.8 608.9 269.5 634 269.5A2.5 2.5 0 0 1 634 274.5C609.1 274.5 584.3 277.2 559.5 280C534.7 282.7 510.3 288.9 485.6 295.8A6 6 0 0 1 482.4 284.2Z"/><circle cx="132" cy="184" r="15" fill="var(--ink,#0A2C1F)"/></g></g></symbol>
+    <symbol id="art-taiyaki-2" overflow="visible"><g><g transform="translate(8 50)rotate(-1.5)scale(1)"><g transform="rotate(-6)scale(.63)translate(-446 -196)"><path fill="#FFA21F" d="M24 217C36 193 56 170 82 148C112 122 150 104 194 97C206 72 230 58 262 56C322 52 376 82 412 130C422 143 432 157 441 173C464 140 502 98 552 58C560 51 570 56 569 66C566 114 576 152 602 190C632 228 666 254 698 272C707 277 707 288 697 292C636 318 560 336 494 344C488 374 466 398 434 416C416 425 400 424 382 416C360 409 342 408 318 408C232 406 146 372 90 314C70 294 54 274 43 256L32 249C22 244 19 235 24 229L66 226L25 221C22 220 23 218 24 217Z"/><path fill="#E57C0B" d="M43 256C54 274 70 294 90 314C146 372 232 406 318 408C342 408 360 409 382 416C400 424 416 425 434 416C466 398 488 374 494 344C560 336 636 318 697 292C704 289 706 283 702 277C632 300 552 312 480 312C462 348 424 372 366 374C236 374 122 338 43 256Z"/></g></g></g><g transform="rotate(-6)scale(.63)translate(-446 -196)"><path fill="#FFA21F" d="M24 217C36 193 56 170 82 148C112 122 150 104 194 97C206 72 230 58 262 56C322 52 376 82 412 130C422 143 432 157 441 173C464 140 502 98 552 58C560 51 570 56 569 66C566 114 576 152 602 190C632 228 666 254 698 272C707 277 707 288 697 292C636 318 560 336 494 344C488 374 466 398 434 416C416 425 400 424 382 416C360 409 342 408 318 408C232 406 146 372 90 314C70 294 54 274 43 256L32 249C22 244 19 235 24 229L66 226L25 221C22 220 23 218 24 217Z"/><path fill="#E57C0B" d="M43 256C54 274 70 294 90 314C146 372 232 406 318 408C342 408 360 409 382 416C400 424 416 425 434 416C466 398 488 374 494 344C560 336 636 318 697 292C704 289 706 283 702 277C632 300 552 312 480 312C462 348 424 372 366 374C236 374 122 338 43 256Z"/><g><path fill="var(--ink,#0A2C1F)" d="M211.2 114.2C230.9 141.1 240.3 174.7 240.9 210.2C241.4 245.1 230 281.8 208.6 317.5A3 3 0 0 1 203.4 314.5C224 280.1 231.6 243.9 231.1 210.3C230.7 177.3 219.1 146.9 200.8 121.8A6.5 6.5 0 0 1 211.2 114.2ZM268.7 140.6C286.4 149.5 295.4 163.9 297.9 178.3C300.3 192.3 293.7 206.9 279.7 219.8A2.5 2.5 0 0 1 276.3 216.2C288.3 205.1 291.7 191.7 289.6 179.7C287.6 168.1 277.7 158.5 263.3 151.4A6 6 0 0 1 268.7 140.6ZM280.7 226.6C298.4 235.5 307.4 250.4 309.9 265.3C312.4 279.8 305.7 294.9 291.7 307.8A2.5 2.5 0 0 1 288.3 304.2C300.3 293.1 303.7 279.2 301.6 266.7C299.6 254.6 289.7 244.5 275.3 237.4A6 6 0 0 1 280.7 226.6ZM334.8 154.7C351.5 163.6 360 177.5 362.2 191.3C364.4 204.8 357.7 218.9 343.7 231.8A2.5 2.5 0 0 1 340.3 228.2C352.3 217.1 355.6 204.2 353.8 192.7C352 181.5 342.6 172.4 329.2 165.3A6 6 0 0 1 334.8 154.7ZM344.7 238.6C362.4 247.5 371.4 261.9 373.9 276.3C376.3 290.3 369.7 304.9 355.7 317.8A2.5 2.5 0 0 1 352.3 314.2C364.3 303.1 367.7 289.7 365.6 277.7C363.6 266.1 353.7 256.5 339.3 249.4A6 6 0 0 1 344.7 238.6ZM234.9 102.1C238.1 93.4 243.9 87.4 249.3 81.7C254.6 76.2 261.8 73.3 269.2 70.2A2 2 0 0 1 270.8 73.8C264.1 76.7 259.4 81.8 254.7 86.8C250.1 91.7 247.9 98.5 245.1 105.9A5.5 5.5 0 0 1 234.9 102.1ZM285.2 103.3C289.5 95.7 295.8 91 301.4 86.4C307 81.9 314 80.2 321.5 78.1A2 2 0 0 1 322.5 81.9C315.9 83.8 311.1 88.1 306.1 92.1C301.2 96.1 298.5 102.2 294.8 108.7A5.5 5.5 0 0 1 285.2 103.3ZM333.8 117.2C338.2 110.7 343.6 107 348.5 103.5C353.3 100 359.2 99.1 365.7 98A2 2 0 0 1 366.3 102C360.8 102.9 356.7 106 352.5 109C348.3 112 345.9 117.2 342.2 122.8A5 5 0 0 1 333.8 117.2ZM464.6 223.4C474.7 202.2 487.4 183.8 499.5 166.1C511.6 148.5 526.1 133.4 540.2 118.3A2.5 2.5 0 0 1 543.8 121.7C529.9 136.6 518.4 153.5 506.5 170.9C494.6 188.2 485.3 207.8 475.4 228.6A6 6 0 0 1 464.6 223.4ZM482.2 251.4C500.5 236.1 518.4 226.5 534.7 218.3C551 210.2 567.2 206.6 583.5 203.5A2.5 2.5 0 0 1 584.5 208.5C568.7 211.4 554 217.8 538.3 225.7C522.6 233.5 507.5 245.9 489.8 260.6A6 6 0 0 1 482.2 251.4ZM482.4 284.2C507.7 277.1 533.3 274.3 558.5 271.5C583.7 268.8 608.9 269.5 634 269.5A2.5 2.5 0 0 1 634 274.5C609.1 274.5 584.3 277.2 559.5 280C534.7 282.7 510.3 288.9 485.6 295.8A6 6 0 0 1 482.4 284.2Z"/><circle cx="132" cy="184" r="15" fill="var(--ink,#0A2C1F)"/></g></g></symbol>
+    <symbol id="art-taiyaki-3" overflow="visible"><g><g transform="translate(-5 100)rotate(1)scale(1)"><g transform="rotate(-6)scale(.63)translate(-446 -196)"><path fill="#FFA21F" d="M24 217C36 193 56 170 82 148C112 122 150 104 194 97C206 72 230 58 262 56C322 52 376 82 412 130C422 143 432 157 441 173C464 140 502 98 552 58C560 51 570 56 569 66C566 114 576 152 602 190C632 228 666 254 698 272C707 277 707 288 697 292C636 318 560 336 494 344C488 374 466 398 434 416C416 425 400 424 382 416C360 409 342 408 318 408C232 406 146 372 90 314C70 294 54 274 43 256L32 249C22 244 19 235 24 229L66 226L25 221C22 220 23 218 24 217Z"/><path fill="#E57C0B" d="M43 256C54 274 70 294 90 314C146 372 232 406 318 408C342 408 360 409 382 416C400 424 416 425 434 416C466 398 488 374 494 344C560 336 636 318 697 292C704 289 706 283 702 277C632 300 552 312 480 312C462 348 424 372 366 374C236 374 122 338 43 256Z"/></g></g></g><g><g transform="translate(8 50)rotate(-1.5)scale(1)"><g transform="rotate(-6)scale(.63)translate(-446 -196)"><path fill="#FFA21F" d="M24 217C36 193 56 170 82 148C112 122 150 104 194 97C206 72 230 58 262 56C322 52 376 82 412 130C422 143 432 157 441 173C464 140 502 98 552 58C560 51 570 56 569 66C566 114 576 152 602 190C632 228 666 254 698 272C707 277 707 288 697 292C636 318 560 336 494 344C488 374 466 398 434 416C416 425 400 424 382 416C360 409 342 408 318 408C232 406 146 372 90 314C70 294 54 274 43 256L32 249C22 244 19 235 24 229L66 226L25 221C22 220 23 218 24 217Z"/><path fill="#E57C0B" d="M43 256C54 274 70 294 90 314C146 372 232 406 318 408C342 408 360 409 382 416C400 424 416 425 434 416C466 398 488 374 494 344C560 336 636 318 697 292C704 289 706 283 702 277C632 300 552 312 480 312C462 348 424 372 366 374C236 374 122 338 43 256Z"/></g></g></g><g transform="rotate(-6)scale(.63)translate(-446 -196)"><path fill="#FFA21F" d="M24 217C36 193 56 170 82 148C112 122 150 104 194 97C206 72 230 58 262 56C322 52 376 82 412 130C422 143 432 157 441 173C464 140 502 98 552 58C560 51 570 56 569 66C566 114 576 152 602 190C632 228 666 254 698 272C707 277 707 288 697 292C636 318 560 336 494 344C488 374 466 398 434 416C416 425 400 424 382 416C360 409 342 408 318 408C232 406 146 372 90 314C70 294 54 274 43 256L32 249C22 244 19 235 24 229L66 226L25 221C22 220 23 218 24 217Z"/><path fill="#E57C0B" d="M43 256C54 274 70 294 90 314C146 372 232 406 318 408C342 408 360 409 382 416C400 424 416 425 434 416C466 398 488 374 494 344C560 336 636 318 697 292C704 289 706 283 702 277C632 300 552 312 480 312C462 348 424 372 366 374C236 374 122 338 43 256Z"/><g><path fill="var(--ink,#0A2C1F)" d="M211.2 114.2C230.9 141.1 240.3 174.7 240.9 210.2C241.4 245.1 230 281.8 208.6 317.5A3 3 0 0 1 203.4 314.5C224 280.1 231.6 243.9 231.1 210.3C230.7 177.3 219.1 146.9 200.8 121.8A6.5 6.5 0 0 1 211.2 114.2ZM268.7 140.6C286.4 149.5 295.4 163.9 297.9 178.3C300.3 192.3 293.7 206.9 279.7 219.8A2.5 2.5 0 0 1 276.3 216.2C288.3 205.1 291.7 191.7 289.6 179.7C287.6 168.1 277.7 158.5 263.3 151.4A6 6 0 0 1 268.7 140.6ZM280.7 226.6C298.4 235.5 307.4 250.4 309.9 265.3C312.4 279.8 305.7 294.9 291.7 307.8A2.5 2.5 0 0 1 288.3 304.2C300.3 293.1 303.7 279.2 301.6 266.7C299.6 254.6 289.7 244.5 275.3 237.4A6 6 0 0 1 280.7 226.6ZM334.8 154.7C351.5 163.6 360 177.5 362.2 191.3C364.4 204.8 357.7 218.9 343.7 231.8A2.5 2.5 0 0 1 340.3 228.2C352.3 217.1 355.6 204.2 353.8 192.7C352 181.5 342.6 172.4 329.2 165.3A6 6 0 0 1 334.8 154.7ZM344.7 238.6C362.4 247.5 371.4 261.9 373.9 276.3C376.3 290.3 369.7 304.9 355.7 317.8A2.5 2.5 0 0 1 352.3 314.2C364.3 303.1 367.7 289.7 365.6 277.7C363.6 266.1 353.7 256.5 339.3 249.4A6 6 0 0 1 344.7 238.6ZM234.9 102.1C238.1 93.4 243.9 87.4 249.3 81.7C254.6 76.2 261.8 73.3 269.2 70.2A2 2 0 0 1 270.8 73.8C264.1 76.7 259.4 81.8 254.7 86.8C250.1 91.7 247.9 98.5 245.1 105.9A5.5 5.5 0 0 1 234.9 102.1ZM285.2 103.3C289.5 95.7 295.8 91 301.4 86.4C307 81.9 314 80.2 321.5 78.1A2 2 0 0 1 322.5 81.9C315.9 83.8 311.1 88.1 306.1 92.1C301.2 96.1 298.5 102.2 294.8 108.7A5.5 5.5 0 0 1 285.2 103.3ZM333.8 117.2C338.2 110.7 343.6 107 348.5 103.5C353.3 100 359.2 99.1 365.7 98A2 2 0 0 1 366.3 102C360.8 102.9 356.7 106 352.5 109C348.3 112 345.9 117.2 342.2 122.8A5 5 0 0 1 333.8 117.2ZM464.6 223.4C474.7 202.2 487.4 183.8 499.5 166.1C511.6 148.5 526.1 133.4 540.2 118.3A2.5 2.5 0 0 1 543.8 121.7C529.9 136.6 518.4 153.5 506.5 170.9C494.6 188.2 485.3 207.8 475.4 228.6A6 6 0 0 1 464.6 223.4ZM482.2 251.4C500.5 236.1 518.4 226.5 534.7 218.3C551 210.2 567.2 206.6 583.5 203.5A2.5 2.5 0 0 1 584.5 208.5C568.7 211.4 554 217.8 538.3 225.7C522.6 233.5 507.5 245.9 489.8 260.6A6 6 0 0 1 482.2 251.4ZM482.4 284.2C507.7 277.1 533.3 274.3 558.5 271.5C583.7 268.8 608.9 269.5 634 269.5A2.5 2.5 0 0 1 634 274.5C609.1 274.5 584.3 277.2 559.5 280C534.7 282.7 510.3 288.9 485.6 295.8A6 6 0 0 1 482.4 284.2Z"/><circle cx="132" cy="184" r="15" fill="var(--ink,#0A2C1F)"/></g></g></symbol>
+    <symbol id="art-taiyaki-4" overflow="visible"><g><g transform="translate(7 150)rotate(-1.5)scale(1)"><g transform="rotate(-6)scale(.63)translate(-446 -196)"><path fill="#FFA21F" d="M24 217C36 193 56 170 82 148C112 122 150 104 194 97C206 72 230 58 262 56C322 52 376 82 412 130C422 143 432 157 441 173C464 140 502 98 552 58C560 51 570 56 569 66C566 114 576 152 602 190C632 228 666 254 698 272C707 277 707 288 697 292C636 318 560 336 494 344C488 374 466 398 434 416C416 425 400 424 382 416C360 409 342 408 318 408C232 406 146 372 90 314C70 294 54 274 43 256L32 249C22 244 19 235 24 229L66 226L25 221C22 220 23 218 24 217Z"/><path fill="#E57C0B" d="M43 256C54 274 70 294 90 314C146 372 232 406 318 408C342 408 360 409 382 416C400 424 416 425 434 416C466 398 488 374 494 344C560 336 636 318 697 292C704 289 706 283 702 277C632 300 552 312 480 312C462 348 424 372 366 374C236 374 122 338 43 256Z"/></g></g></g><g><g transform="translate(-5 100)rotate(1)scale(1)"><g transform="rotate(-6)scale(.63)translate(-446 -196)"><path fill="#FFA21F" d="M24 217C36 193 56 170 82 148C112 122 150 104 194 97C206 72 230 58 262 56C322 52 376 82 412 130C422 143 432 157 441 173C464 140 502 98 552 58C560 51 570 56 569 66C566 114 576 152 602 190C632 228 666 254 698 272C707 277 707 288 697 292C636 318 560 336 494 344C488 374 466 398 434 416C416 425 400 424 382 416C360 409 342 408 318 408C232 406 146 372 90 314C70 294 54 274 43 256L32 249C22 244 19 235 24 229L66 226L25 221C22 220 23 218 24 217Z"/><path fill="#E57C0B" d="M43 256C54 274 70 294 90 314C146 372 232 406 318 408C342 408 360 409 382 416C400 424 416 425 434 416C466 398 488 374 494 344C560 336 636 318 697 292C704 289 706 283 702 277C632 300 552 312 480 312C462 348 424 372 366 374C236 374 122 338 43 256Z"/></g></g></g><g><g transform="translate(8 50)rotate(-1.5)scale(1)"><g transform="rotate(-6)scale(.63)translate(-446 -196)"><path fill="#FFA21F" d="M24 217C36 193 56 170 82 148C112 122 150 104 194 97C206 72 230 58 262 56C322 52 376 82 412 130C422 143 432 157 441 173C464 140 502 98 552 58C560 51 570 56 569 66C566 114 576 152 602 190C632 228 666 254 698 272C707 277 707 288 697 292C636 318 560 336 494 344C488 374 466 398 434 416C416 425 400 424 382 416C360 409 342 408 318 408C232 406 146 372 90 314C70 294 54 274 43 256L32 249C22 244 19 235 24 229L66 226L25 221C22 220 23 218 24 217Z"/><path fill="#E57C0B" d="M43 256C54 274 70 294 90 314C146 372 232 406 318 408C342 408 360 409 382 416C400 424 416 425 434 416C466 398 488 374 494 344C560 336 636 318 697 292C704 289 706 283 702 277C632 300 552 312 480 312C462 348 424 372 366 374C236 374 122 338 43 256Z"/></g></g></g><g transform="rotate(-6)scale(.63)translate(-446 -196)"><path fill="#FFA21F" d="M24 217C36 193 56 170 82 148C112 122 150 104 194 97C206 72 230 58 262 56C322 52 376 82 412 130C422 143 432 157 441 173C464 140 502 98 552 58C560 51 570 56 569 66C566 114 576 152 602 190C632 228 666 254 698 272C707 277 707 288 697 292C636 318 560 336 494 344C488 374 466 398 434 416C416 425 400 424 382 416C360 409 342 408 318 408C232 406 146 372 90 314C70 294 54 274 43 256L32 249C22 244 19 235 24 229L66 226L25 221C22 220 23 218 24 217Z"/><path fill="#E57C0B" d="M43 256C54 274 70 294 90 314C146 372 232 406 318 408C342 408 360 409 382 416C400 424 416 425 434 416C466 398 488 374 494 344C560 336 636 318 697 292C704 289 706 283 702 277C632 300 552 312 480 312C462 348 424 372 366 374C236 374 122 338 43 256Z"/><g><path fill="var(--ink,#0A2C1F)" d="M211.2 114.2C230.9 141.1 240.3 174.7 240.9 210.2C241.4 245.1 230 281.8 208.6 317.5A3 3 0 0 1 203.4 314.5C224 280.1 231.6 243.9 231.1 210.3C230.7 177.3 219.1 146.9 200.8 121.8A6.5 6.5 0 0 1 211.2 114.2ZM268.7 140.6C286.4 149.5 295.4 163.9 297.9 178.3C300.3 192.3 293.7 206.9 279.7 219.8A2.5 2.5 0 0 1 276.3 216.2C288.3 205.1 291.7 191.7 289.6 179.7C287.6 168.1 277.7 158.5 263.3 151.4A6 6 0 0 1 268.7 140.6ZM280.7 226.6C298.4 235.5 307.4 250.4 309.9 265.3C312.4 279.8 305.7 294.9 291.7 307.8A2.5 2.5 0 0 1 288.3 304.2C300.3 293.1 303.7 279.2 301.6 266.7C299.6 254.6 289.7 244.5 275.3 237.4A6 6 0 0 1 280.7 226.6ZM334.8 154.7C351.5 163.6 360 177.5 362.2 191.3C364.4 204.8 357.7 218.9 343.7 231.8A2.5 2.5 0 0 1 340.3 228.2C352.3 217.1 355.6 204.2 353.8 192.7C352 181.5 342.6 172.4 329.2 165.3A6 6 0 0 1 334.8 154.7ZM344.7 238.6C362.4 247.5 371.4 261.9 373.9 276.3C376.3 290.3 369.7 304.9 355.7 317.8A2.5 2.5 0 0 1 352.3 314.2C364.3 303.1 367.7 289.7 365.6 277.7C363.6 266.1 353.7 256.5 339.3 249.4A6 6 0 0 1 344.7 238.6ZM234.9 102.1C238.1 93.4 243.9 87.4 249.3 81.7C254.6 76.2 261.8 73.3 269.2 70.2A2 2 0 0 1 270.8 73.8C264.1 76.7 259.4 81.8 254.7 86.8C250.1 91.7 247.9 98.5 245.1 105.9A5.5 5.5 0 0 1 234.9 102.1ZM285.2 103.3C289.5 95.7 295.8 91 301.4 86.4C307 81.9 314 80.2 321.5 78.1A2 2 0 0 1 322.5 81.9C315.9 83.8 311.1 88.1 306.1 92.1C301.2 96.1 298.5 102.2 294.8 108.7A5.5 5.5 0 0 1 285.2 103.3ZM333.8 117.2C338.2 110.7 343.6 107 348.5 103.5C353.3 100 359.2 99.1 365.7 98A2 2 0 0 1 366.3 102C360.8 102.9 356.7 106 352.5 109C348.3 112 345.9 117.2 342.2 122.8A5 5 0 0 1 333.8 117.2ZM464.6 223.4C474.7 202.2 487.4 183.8 499.5 166.1C511.6 148.5 526.1 133.4 540.2 118.3A2.5 2.5 0 0 1 543.8 121.7C529.9 136.6 518.4 153.5 506.5 170.9C494.6 188.2 485.3 207.8 475.4 228.6A6 6 0 0 1 464.6 223.4ZM482.2 251.4C500.5 236.1 518.4 226.5 534.7 218.3C551 210.2 567.2 206.6 583.5 203.5A2.5 2.5 0 0 1 584.5 208.5C568.7 211.4 554 217.8 538.3 225.7C522.6 233.5 507.5 245.9 489.8 260.6A6 6 0 0 1 482.2 251.4ZM482.4 284.2C507.7 277.1 533.3 274.3 558.5 271.5C583.7 268.8 608.9 269.5 634 269.5A2.5 2.5 0 0 1 634 274.5C609.1 274.5 584.3 277.2 559.5 280C534.7 282.7 510.3 288.9 485.6 295.8A6 6 0 0 1 482.4 284.2Z"/><circle cx="132" cy="184" r="15" fill="var(--ink,#0A2C1F)"/></g></g></symbol>
+    <symbol id="art-taiyaki-5" overflow="visible"><g><g transform="translate(-3 200)rotate(0.5)scale(1)"><g transform="rotate(-6)scale(.63)translate(-446 -196)"><path fill="#FFA21F" d="M24 217C36 193 56 170 82 148C112 122 150 104 194 97C206 72 230 58 262 56C322 52 376 82 412 130C422 143 432 157 441 173C464 140 502 98 552 58C560 51 570 56 569 66C566 114 576 152 602 190C632 228 666 254 698 272C707 277 707 288 697 292C636 318 560 336 494 344C488 374 466 398 434 416C416 425 400 424 382 416C360 409 342 408 318 408C232 406 146 372 90 314C70 294 54 274 43 256L32 249C22 244 19 235 24 229L66 226L25 221C22 220 23 218 24 217Z"/><path fill="#E57C0B" d="M43 256C54 274 70 294 90 314C146 372 232 406 318 408C342 408 360 409 382 416C400 424 416 425 434 416C466 398 488 374 494 344C560 336 636 318 697 292C704 289 706 283 702 277C632 300 552 312 480 312C462 348 424 372 366 374C236 374 122 338 43 256Z"/></g></g></g><g><g transform="translate(7 150)rotate(-1.5)scale(1)"><g transform="rotate(-6)scale(.63)translate(-446 -196)"><path fill="#FFA21F" d="M24 217C36 193 56 170 82 148C112 122 150 104 194 97C206 72 230 58 262 56C322 52 376 82 412 130C422 143 432 157 441 173C464 140 502 98 552 58C560 51 570 56 569 66C566 114 576 152 602 190C632 228 666 254 698 272C707 277 707 288 697 292C636 318 560 336 494 344C488 374 466 398 434 416C416 425 400 424 382 416C360 409 342 408 318 408C232 406 146 372 90 314C70 294 54 274 43 256L32 249C22 244 19 235 24 229L66 226L25 221C22 220 23 218 24 217Z"/><path fill="#E57C0B" d="M43 256C54 274 70 294 90 314C146 372 232 406 318 408C342 408 360 409 382 416C400 424 416 425 434 416C466 398 488 374 494 344C560 336 636 318 697 292C704 289 706 283 702 277C632 300 552 312 480 312C462 348 424 372 366 374C236 374 122 338 43 256Z"/></g></g></g><g><g transform="translate(-5 100)rotate(1)scale(1)"><g transform="rotate(-6)scale(.63)translate(-446 -196)"><path fill="#FFA21F" d="M24 217C36 193 56 170 82 148C112 122 150 104 194 97C206 72 230 58 262 56C322 52 376 82 412 130C422 143 432 157 441 173C464 140 502 98 552 58C560 51 570 56 569 66C566 114 576 152 602 190C632 228 666 254 698 272C707 277 707 288 697 292C636 318 560 336 494 344C488 374 466 398 434 416C416 425 400 424 382 416C360 409 342 408 318 408C232 406 146 372 90 314C70 294 54 274 43 256L32 249C22 244 19 235 24 229L66 226L25 221C22 220 23 218 24 217Z"/><path fill="#E57C0B" d="M43 256C54 274 70 294 90 314C146 372 232 406 318 408C342 408 360 409 382 416C400 424 416 425 434 416C466 398 488 374 494 344C560 336 636 318 697 292C704 289 706 283 702 277C632 300 552 312 480 312C462 348 424 372 366 374C236 374 122 338 43 256Z"/></g></g></g><g><g transform="translate(8 50)rotate(-1.5)scale(1)"><g transform="rotate(-6)scale(.63)translate(-446 -196)"><path fill="#FFA21F" d="M24 217C36 193 56 170 82 148C112 122 150 104 194 97C206 72 230 58 262 56C322 52 376 82 412 130C422 143 432 157 441 173C464 140 502 98 552 58C560 51 570 56 569 66C566 114 576 152 602 190C632 228 666 254 698 272C707 277 707 288 697 292C636 318 560 336 494 344C488 374 466 398 434 416C416 425 400 424 382 416C360 409 342 408 318 408C232 406 146 372 90 314C70 294 54 274 43 256L32 249C22 244 19 235 24 229L66 226L25 221C22 220 23 218 24 217Z"/><path fill="#E57C0B" d="M43 256C54 274 70 294 90 314C146 372 232 406 318 408C342 408 360 409 382 416C400 424 416 425 434 416C466 398 488 374 494 344C560 336 636 318 697 292C704 289 706 283 702 277C632 300 552 312 480 312C462 348 424 372 366 374C236 374 122 338 43 256Z"/></g></g></g><g transform="rotate(-6)scale(.63)translate(-446 -196)"><path fill="#FFA21F" d="M24 217C36 193 56 170 82 148C112 122 150 104 194 97C206 72 230 58 262 56C322 52 376 82 412 130C422 143 432 157 441 173C464 140 502 98 552 58C560 51 570 56 569 66C566 114 576 152 602 190C632 228 666 254 698 272C707 277 707 288 697 292C636 318 560 336 494 344C488 374 466 398 434 416C416 425 400 424 382 416C360 409 342 408 318 408C232 406 146 372 90 314C70 294 54 274 43 256L32 249C22 244 19 235 24 229L66 226L25 221C22 220 23 218 24 217Z"/><path fill="#E57C0B" d="M43 256C54 274 70 294 90 314C146 372 232 406 318 408C342 408 360 409 382 416C400 424 416 425 434 416C466 398 488 374 494 344C560 336 636 318 697 292C704 289 706 283 702 277C632 300 552 312 480 312C462 348 424 372 366 374C236 374 122 338 43 256Z"/><g><path fill="var(--ink,#0A2C1F)" d="M211.2 114.2C230.9 141.1 240.3 174.7 240.9 210.2C241.4 245.1 230 281.8 208.6 317.5A3 3 0 0 1 203.4 314.5C224 280.1 231.6 243.9 231.1 210.3C230.7 177.3 219.1 146.9 200.8 121.8A6.5 6.5 0 0 1 211.2 114.2ZM268.7 140.6C286.4 149.5 295.4 163.9 297.9 178.3C300.3 192.3 293.7 206.9 279.7 219.8A2.5 2.5 0 0 1 276.3 216.2C288.3 205.1 291.7 191.7 289.6 179.7C287.6 168.1 277.7 158.5 263.3 151.4A6 6 0 0 1 268.7 140.6ZM280.7 226.6C298.4 235.5 307.4 250.4 309.9 265.3C312.4 279.8 305.7 294.9 291.7 307.8A2.5 2.5 0 0 1 288.3 304.2C300.3 293.1 303.7 279.2 301.6 266.7C299.6 254.6 289.7 244.5 275.3 237.4A6 6 0 0 1 280.7 226.6ZM334.8 154.7C351.5 163.6 360 177.5 362.2 191.3C364.4 204.8 357.7 218.9 343.7 231.8A2.5 2.5 0 0 1 340.3 228.2C352.3 217.1 355.6 204.2 353.8 192.7C352 181.5 342.6 172.4 329.2 165.3A6 6 0 0 1 334.8 154.7ZM344.7 238.6C362.4 247.5 371.4 261.9 373.9 276.3C376.3 290.3 369.7 304.9 355.7 317.8A2.5 2.5 0 0 1 352.3 314.2C364.3 303.1 367.7 289.7 365.6 277.7C363.6 266.1 353.7 256.5 339.3 249.4A6 6 0 0 1 344.7 238.6ZM234.9 102.1C238.1 93.4 243.9 87.4 249.3 81.7C254.6 76.2 261.8 73.3 269.2 70.2A2 2 0 0 1 270.8 73.8C264.1 76.7 259.4 81.8 254.7 86.8C250.1 91.7 247.9 98.5 245.1 105.9A5.5 5.5 0 0 1 234.9 102.1ZM285.2 103.3C289.5 95.7 295.8 91 301.4 86.4C307 81.9 314 80.2 321.5 78.1A2 2 0 0 1 322.5 81.9C315.9 83.8 311.1 88.1 306.1 92.1C301.2 96.1 298.5 102.2 294.8 108.7A5.5 5.5 0 0 1 285.2 103.3ZM333.8 117.2C338.2 110.7 343.6 107 348.5 103.5C353.3 100 359.2 99.1 365.7 98A2 2 0 0 1 366.3 102C360.8 102.9 356.7 106 352.5 109C348.3 112 345.9 117.2 342.2 122.8A5 5 0 0 1 333.8 117.2ZM464.6 223.4C474.7 202.2 487.4 183.8 499.5 166.1C511.6 148.5 526.1 133.4 540.2 118.3A2.5 2.5 0 0 1 543.8 121.7C529.9 136.6 518.4 153.5 506.5 170.9C494.6 188.2 485.3 207.8 475.4 228.6A6 6 0 0 1 464.6 223.4ZM482.2 251.4C500.5 236.1 518.4 226.5 534.7 218.3C551 210.2 567.2 206.6 583.5 203.5A2.5 2.5 0 0 1 584.5 208.5C568.7 211.4 554 217.8 538.3 225.7C522.6 233.5 507.5 245.9 489.8 260.6A6 6 0 0 1 482.2 251.4ZM482.4 284.2C507.7 277.1 533.3 274.3 558.5 271.5C583.7 268.8 608.9 269.5 634 269.5A2.5 2.5 0 0 1 634 274.5C609.1 274.5 584.3 277.2 559.5 280C534.7 282.7 510.3 288.9 485.6 295.8A6 6 0 0 1 482.4 284.2Z"/><circle cx="132" cy="184" r="15" fill="var(--ink,#0A2C1F)"/></g></g></symbol>
     <symbol id="art-taiyaki-bite" overflow="visible"><mask id="bite" maskUnits="userSpaceOnUse" x="0" y="0" width="720" height="440"><path fill="#fff" d="M0 0H720V440H0Z"/><path fill="#000" d="M640 214A28 28 0 0 0 606 238A28 28 0 0 0 590 276A28 28 0 0 0 600 330L800 330V200Z"/></mask><clipPath id="fish"><path d="M24 217C36 193 56 170 82 148C112 122 150 104 194 97C206 72 230 58 262 56C322 52 376 82 412 130C422 143 432 157 441 173C464 140 502 98 552 58C560 51 570 56 569 66C566 114 576 152 602 190C632 228 666 254 698 272C707 277 707 288 697 292C636 318 560 336 494 344C488 374 466 398 434 416C416 425 400 424 382 416C360 409 342 408 318 408C232 406 146 372 90 314C70 294 54 274 43 256L32 249C22 244 19 235 24 229L66 226L25 221C22 220 23 218 24 217Z"/></clipPath><g transform="rotate(-6)scale(.63)translate(-446 -196)"><g mask="url(#bite)"><path fill="#FFA21F" d="M24 217C36 193 56 170 82 148C112 122 150 104 194 97C206 72 230 58 262 56C322 52 376 82 412 130C422 143 432 157 441 173C464 140 502 98 552 58C560 51 570 56 569 66C566 114 576 152 602 190C632 228 666 254 698 272C707 277 707 288 697 292C636 318 560 336 494 344C488 374 466 398 434 416C416 425 400 424 382 416C360 409 342 408 318 408C232 406 146 372 90 314C70 294 54 274 43 256L32 249C22 244 19 235 24 229L66 226L25 221C22 220 23 218 24 217Z"/><path fill="#E57C0B" d="M43 256C54 274 70 294 90 314C146 372 232 406 318 408C342 408 360 409 382 416C400 424 416 425 434 416C466 398 488 374 494 344C560 336 636 318 697 292C704 289 706 283 702 277C632 300 552 312 480 312C462 348 424 372 366 374C236 374 122 338 43 256Z"/><g clip-path="url(#fish)"><path fill="#FFE9B0" d="M619 172A28 28 0 0 0 564 223.3A28 28 0 0 0 548 280.2A28 28 0 0 0 574.8 372L800 330V200Z"/><path fill="var(--flavor,#7A2A35)" d="M625.5 185A28 28 0 0 0 577 227.8A28 28 0 0 0 561 278.9A28 28 0 0 0 582.6 359L800 330V200Z"/></g><g><path fill="var(--ink,#0A2C1F)" d="M211.2 114.2C230.9 141.1 240.3 174.7 240.9 210.2C241.4 245.1 230 281.8 208.6 317.5A3 3 0 0 1 203.4 314.5C224 280.1 231.6 243.9 231.1 210.3C230.7 177.3 219.1 146.9 200.8 121.8A6.5 6.5 0 0 1 211.2 114.2ZM268.7 140.6C286.4 149.5 295.4 163.9 297.9 178.3C300.3 192.3 293.7 206.9 279.7 219.8A2.5 2.5 0 0 1 276.3 216.2C288.3 205.1 291.7 191.7 289.6 179.7C287.6 168.1 277.7 158.5 263.3 151.4A6 6 0 0 1 268.7 140.6ZM280.7 226.6C298.4 235.5 307.4 250.4 309.9 265.3C312.4 279.8 305.7 294.9 291.7 307.8A2.5 2.5 0 0 1 288.3 304.2C300.3 293.1 303.7 279.2 301.6 266.7C299.6 254.6 289.7 244.5 275.3 237.4A6 6 0 0 1 280.7 226.6ZM334.8 154.7C351.5 163.6 360 177.5 362.2 191.3C364.4 204.8 357.7 218.9 343.7 231.8A2.5 2.5 0 0 1 340.3 228.2C352.3 217.1 355.6 204.2 353.8 192.7C352 181.5 342.6 172.4 329.2 165.3A6 6 0 0 1 334.8 154.7ZM344.7 238.6C362.4 247.5 371.4 261.9 373.9 276.3C376.3 290.3 369.7 304.9 355.7 317.8A2.5 2.5 0 0 1 352.3 314.2C364.3 303.1 367.7 289.7 365.6 277.7C363.6 266.1 353.7 256.5 339.3 249.4A6 6 0 0 1 344.7 238.6ZM234.9 102.1C238.1 93.4 243.9 87.4 249.3 81.7C254.6 76.2 261.8 73.3 269.2 70.2A2 2 0 0 1 270.8 73.8C264.1 76.7 259.4 81.8 254.7 86.8C250.1 91.7 247.9 98.5 245.1 105.9A5.5 5.5 0 0 1 234.9 102.1ZM285.2 103.3C289.5 95.7 295.8 91 301.4 86.4C307 81.9 314 80.2 321.5 78.1A2 2 0 0 1 322.5 81.9C315.9 83.8 311.1 88.1 306.1 92.1C301.2 96.1 298.5 102.2 294.8 108.7A5.5 5.5 0 0 1 285.2 103.3ZM333.8 117.2C338.2 110.7 343.6 107 348.5 103.5C353.3 100 359.2 99.1 365.7 98A2 2 0 0 1 366.3 102C360.8 102.9 356.7 106 352.5 109C348.3 112 345.9 117.2 342.2 122.8A5 5 0 0 1 333.8 117.2ZM464.6 223.4C474.7 202.2 487.4 183.8 499.5 166.1C511.6 148.5 526.1 133.4 540.2 118.3A2.5 2.5 0 0 1 543.8 121.7C529.9 136.6 518.4 153.5 506.5 170.9C494.6 188.2 485.3 207.8 475.4 228.6A6 6 0 0 1 464.6 223.4ZM482.3 251.3C493.5 242.6 503.8 237.9 512.2 232.8C520.6 227.7 528.9 225.3 537 221.7A2.5 2.5 0 0 1 539 226.3C531.1 229.7 524.5 234.8 516.3 239.7C508.2 244.6 500.5 252.4 489.7 260.7A6 6 0 0 1 482.3 251.3ZM482.5 284.2C492.7 281.6 502.1 281.5 510.7 279.8C519.3 278.2 527.6 278.5 535.7 277.5A2.5 2.5 0 0 1 536.3 282.5C528.4 283.5 520.7 286.3 512.3 287.9C503.8 289.6 495.4 293.3 485.5 295.8A6 6 0 0 1 482.5 284.2Z"/><circle cx="132" cy="184" r="15" fill="var(--ink,#0A2C1F)"/></g></g></g></symbol>
     <symbol id="art-icecream" overflow="visible"><g transform="translate(0 0)rotate(0)scale(1.12)"><g transform="translate(-125 -10)rotate(-12)"><path fill="#C58A4A" d="M-9 40L-14 -96Q-14 -112 0 -112Q14 -112 14 -96L9 40Z"/><path fill="#9C6230" d="M9 40L14 -96Q14 -108 6 -111Q5 -40 1 40Z"/></g><g><path fill="var(--flavor,#AEE3CB)" d="M-180 11.7C-191.9 -49 -154.9 -82 -114 -82C-73.1 -82 -36.1 -49 -48 11.7C-41.4 31.5 -65.2 36.8 -74.4 23.6C-81 44.7 -107.4 46 -115.3 26.2C-124.6 46 -148.3 44.7 -154.9 23.6C-164.2 36.8 -186.6 31.5 -180 11.7Z"/><path fill="var(--shade,#79C5A4)" d="M-91.6 -77.4C-57.2 -66.2 -41.4 -29.2 -48 11.7C-41.4 31.5 -65.2 36.8 -74.4 23.6C-57.2 -9.4 -61.2 -49 -91.6 -77.4Z"/><path fill="var(--swirl,none)" d="M-175.6 -13.8C-161.6 -29.3 -148.7 -26.1 -135.4 -22.8C-125.6 -20.4 -115.3 -16.2 -103.7 -26C-89 -38.5 -79.9 -40.8 -73 -39.2C-66.4 -37.6 -61.6 -30.6 -53.7 -22A3 3 0 0 1 -58.1 -18C-64.7 -25.2 -69.1 -30.7 -74.7 -32.1C-80.2 -33.4 -86.2 -29.1 -97.9 -19.2C-112.7 -6.6 -125.5 -9 -138.1 -12.2C-147.3 -14.5 -156.2 -15.9 -166 -5A6.5 6.5 0 0 1 -175.6 -13.8Z"/><path fill="var(--flavor,#FFA6CA)" d="M-92 18C-103.2 -39 -68.4 -70 -30 -70C8.4 -70 43.2 -39 32 18C38.2 36.6 15.9 41.6 7.2 29.2C1 49 -23.8 50.3 -31.2 31.7C-39.9 50.3 -62.2 49 -68.4 29.2C-77.1 41.6 -98.2 36.6 -92 18Z"/><path fill="var(--shade,#F078AA)" d="M-8.9 -65.7C23.3 -55.1 38.2 -20.4 32 18C38.2 36.6 15.9 41.6 7.2 29.2C23.3 -1.8 19.6 -39 -8.9 -65.7Z"/><path fill="var(--swirl,none)" d="M-88.1 -6.1C-74.9 -20.9 -62.6 -17.9 -50.1 -14.7C-40.9 -12.4 -31.3 -8.4 -20.5 -17.6C-6.6 -29.5 2.1 -31.6 8.5 -30C14.8 -28.5 19.3 -21.8 26.8 -13.7A3 3 0 0 1 22.4 -9.7C16.2 -16.5 12 -21.6 6.8 -22.9C1.8 -24.1 -3.8 -20.1 -14.7 -10.8C-28.7 1.1 -40.8 -1.1 -52.7 -4.1C-61.3 -6.2 -69.4 -7.5 -78.5 2.5A6.5 6.5 0 0 1 -88.1 -6.1Z"/></g><path fill="var(--ink,#0A2C1F)" d="M-165.9 -32.7C-163.8 -44.6 -157.4 -53.2 -149.9 -59.7C-142.5 -66 -132.7 -68.7 -122.2 -69.7A1.8 1.8 0 0 1 -121.8 -66.3C-131.3 -65.3 -139.5 -61 -146.1 -55.3C-152.6 -49.8 -156.2 -41.4 -158.1 -31.3A4 4 0 0 1 -165.9 -32.7ZM-73.7 -35.6C-70.4 -43.3 -64.1 -48.6 -57.2 -52.7C-50.6 -56.7 -42.5 -57.8 -34 -57.8A1.8 1.8 0 0 1 -34 -54.3C-41.6 -54.3 -48.4 -51.3 -54.3 -47.8C-59.9 -44.4 -63.6 -38.7 -66.3 -32.4A4 4 0 0 1 -73.7 -35.6Z"/><g><path fill="var(--letters,#05633B)" d="M-179 40H31L8 160Q5 174 -9 174H-139Q-153 174 -156 160Z"/><path fill="var(--letters-shade,#034428)" d="M31 40L8 160Q5 174 -9 174H-42Q-27 173 -24 159L-6 40Z"/></g><g><path fill="#FFFFFF" d="M-180 22H32Q40 22 40 30V42Q40 50 32 50H-180Q-188 50 -188 42V30Q-188 22 -180 22Z"/><path fill="var(--white-shade,#FFBED8)" d="M32 22Q40 22 40 30V42Q40 50 32 50H-8V22Z"/></g><path fill="#FFFFFF" d="M-152 71.6C-151 82.5 -150.7 93.1 -148.8 103.2C-146.9 113.4 -145.8 123.6 -143.3 133.6A1.8 1.8 0 0 1 -146.7 134.4C-149.2 124.4 -152.5 114.6 -154.4 104.3C-156.3 93.9 -159 83.5 -160 72.4A4 4 0 0 1 -152 71.6Z"/></g></symbol>
     <symbol id="art-affogato" overflow="visible"><g transform="translate(0 0)rotate(0)scale(1.12)"><g transform="translate(-125 -10)rotate(-12)"><path fill="#C58A4A" d="M-9 40L-14 -96Q-14 -112 0 -112Q14 -112 14 -96L9 40Z"/><path fill="#9C6230" d="M9 40L14 -96Q14 -108 6 -111Q5 -40 1 40Z"/></g><g><path fill="var(--flavor,#8A5434)" d="M-177 25A103 17 0 1 1 29 25A103 17 0 1 1 -177 25Z"/><path fill="var(--shade,#6B3F2E)" d="M-12 11.500C14 14 29 19 29 25V34H-12Z"/></g><g><path fill="#FFF4D6" d="M-156 12.4C-170.8 -63 -124.8 -104 -74 -104C-23.2 -104 22.8 -63 8 12.4C16.2 37 -13.3 43.6 -24.8 27.2C-33 53.4 -65.8 55.1 -75.6 30.5C-87.1 55.1 -116.6 53.4 -124.8 27.2C-136.3 43.6 -164.2 37 -156 12.4Z"/><path fill="#F0D69B" d="M-46.1 -98.3C-3.5 -84.3 16.2 -38.4 8 12.4C16.2 37 -13.3 43.6 -24.8 27.2C-3.5 -13.8 -8.4 -63 -46.1 -98.3Z"/></g><g><path fill="var(--flavor,#8A5434)" d="M-146 -56C-134 -90 -106 -108 -74 -108C-40 -108 -12 -88 0 -54C10 -24 13 4 11 30H-17C-13 4 -17 -22 -28 -23C-40 -24 -34 6 -49 7C-65 8 -59 -34 -73 -35C-87 -36 -81 2 -87 30H-118C-112 4 -116 -28 -127 -29C-137 -30 -135 -10 -145 -11C-156 -13 -153 -38 -146 -56Z"/><path fill="var(--shade,#6B3F2E)" d="M-40 -102C-21 -93 -7 -76 0 -54C10 -24 13 4 11 30H-17C-14 12 -16 -8 -21 -17C-14 -48 -20 -80 -40 -102Z"/></g><path fill="#FFFFFF" d="M-133.7 -59.4C-130 -69 -123.8 -76.3 -117.1 -82.5C-110.4 -88.6 -101.8 -92.1 -92.5 -94.7A1.8 1.8 0 0 1 -91.5 -91.3C-100.2 -88.9 -107.1 -83.9 -113.2 -78.3C-119.2 -72.7 -123 -65 -126.3 -56.6A4 4 0 0 1 -133.7 -59.4Z"/><g><path fill="var(--letters,#05633B)" d="M-179 40H31L8 160Q5 174 -9 174H-139Q-153 174 -156 160Z"/><path fill="var(--letters-shade,#034428)" d="M31 40L8 160Q5 174 -9 174H-42Q-27 173 -24 159L-6 40Z"/></g><g><path fill="#FFFFFF" d="M-180 22H32Q40 22 40 30V42Q40 50 32 50H-180Q-188 50 -188 42V30Q-188 22 -180 22Z"/><path fill="var(--white-shade,#FFBED8)" d="M32 22Q40 22 40 30V42Q40 50 32 50H-8V22Z"/></g><path fill="#FFFFFF" d="M-152 71.6C-151 82.5 -150.7 93.1 -148.8 103.2C-146.9 113.4 -145.8 123.6 -143.3 133.6A1.8 1.8 0 0 1 -146.7 134.4C-149.2 124.4 -152.5 114.6 -154.4 104.3C-156.3 93.9 -159 83.5 -160 72.4A4 4 0 0 1 -152 71.6Z"/></g></symbol>
@@ -2507,7 +2507,7 @@ function use(section, open = true) {
   moving.get(root).onfinish = tidyUp;
 }
 
-const newColor = getComputedStyle(document.body);
+const newColor = getComputedStyle(document.body, "::before");
 const oldColor = getComputedStyle(document.body, "::after");
 
 // The color you see right now: halfway through a change, that is a mix of the two
@@ -2761,6 +2761,13 @@ function makeRoom(section) {
 const BAND = parseFloat(getComputedStyle(menu).getPropertyValue("--band"));      // how much of it stays in sight
 const isAlong = (section) => section.classList.contains("along");
 
+// Behind every name and every picture lies a sheet of paper. It covers what goes up under them.
+sections.flatMap(titleParts).forEach((part) => {
+  const paper = document.createElement("span");
+  paper.className = "paper";
+  part.prepend(paper);
+});
+
 // Is the picture at a section's title in sight, or has it gone up behind the top bar?
 const inSight = (section) => bottomOf(pairOf(section)) > underBar() + 10;
 
@@ -2788,7 +2795,7 @@ function comeAlong(section, row) {
 
   // It must not cover what you picked: move the page down by as much as it would
   const covered = underBar() + BAND - (topOf(row) - lower);
-  if (covered > 0) window.scrollBy({ top: -covered });
+  if (covered > 0) window.scrollBy({ top: -covered, behavior: lessMotion ? "instant" : "smooth" });
 }
 
 function stayBehind(section) {
@@ -2906,9 +2913,11 @@ function pressOne(event) {
   else reset();
 }
 
-// A link to #regular or #buldak, such as a QR code next to the machine, chooses that kind
+// A link to #regular or #buldak, such as a QR code next to the machine, chooses that kind. After a second, the name is no
+// longer in the address, but the browser remembers it (see "Jumps" in page.js).
 function chooseFromLink() {
-  const label = document.getElementById(location.hash.slice(1));
+  const name = location.hash || history.state || "";
+  const label = document.getElementById(name.slice(1));
   if (label?.closest(".kinds")) showKind(label.control.value);
 }
 
@@ -2962,14 +2971,26 @@ let goalTimer;
 function remember(place) {
   goal = place;
   clearTimeout(goalTimer);
-  goalTimer = setTimeout(() => { goal = null; }, 1000);
+  goalTimer = setTimeout(arrive, 1000);
   markPlace();
+}
+
+// A jump leaves its name in the address, such as "#visit". Take it out again, or the next refresh would first go there,
+// through the whole page. The browser still remembers it (as "history.state"), because after a refresh, cook.js wants to
+// know which kind of ramen the link was for.
+function arrive() {
+  goal = null;
+  root.classList.remove("jumping");
+  if (location.hash) history.replaceState(location.hash, "", location.href.split("#")[0]);
 }
 
 window.addEventListener("touchstart", () => { goal = null; });      // you are scrolling yourself
 
 document.querySelectorAll('a[href^="#"]').forEach((link) => {
-  link.addEventListener("click", () => remember(document.querySelector(link.hash)));
+  link.addEventListener("click", () => {
+    root.classList.add("jumping");      // the page glides there
+    remember(document.querySelector(link.hash));
+  });
 });
 
 // The page was opened with a link straight to a section, such as ".../#visit"
